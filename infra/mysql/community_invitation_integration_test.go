@@ -276,6 +276,36 @@ func TestCommunityInvitationParticipation(t *testing.T) {
 	if err != nil || len(results) != 3 || results[0].Err != nil || results[1].Err != nil || results[2].Err == nil {
 		t.Fatalf("batch invite: %+v, %v", results, err)
 	}
+	declined := results[1].Invitation
+	if _, err := service.Respond(as(6, "student"), declined.ID, "", false); err != nil {
+		t.Fatal(err)
+	}
+	// 招待の有効期限を過ぎても、辞退から72時間は再招待できない。
+	exec("UPDATE community_invitations SET expires_at = ? WHERE id = ?", time.Now().Add(-time.Second).Unix(), declined.ID)
+	if _, _, err := service.Send(owner, group.ID, declined.RecipientID, model.CommunityInviteOptions{}); err == nil {
+		t.Fatal("resent an invitation during the decline cooldown")
+	}
+	stored, err := service.Store.Get(ctx, declined.ID, false)
+	if err != nil || stored == nil || stored.RespondedAt == nil {
+		t.Fatalf("declined invitation: %+v, %v", stored, err)
+	}
+	cooldownEnd := stored.RespondedAt.Add(72 * time.Hour)
+	for _, now := range []time.Time{cooldownEnd.Add(-time.Second), cooldownEnd} {
+		wantBlocked := now.Before(cooldownEnd)
+		blocked, err := service.Store.RecentlyDeclined(ctx, group.RoomID, 6, now)
+		if err != nil || blocked != wantBlocked {
+			t.Fatalf("recently declined at %v: %v, %v", now, blocked, err)
+		}
+		states, err := service.Store.CandidateStates(ctx, group.RoomID, 1, []int64{6}, now)
+		if err != nil || (states[6] == model.CommunityCandidateUnavailable) != wantBlocked {
+			t.Fatalf("candidate states at %v: %+v, %v", now, states, err)
+		}
+	}
+	exec("UPDATE community_invitations SET responded_at = ?, expires_at = ? WHERE id = ?",
+		time.Now().Add(-72*time.Hour).Unix(), declined.ExpiresAt.Unix(), declined.ID)
+	if _, _, err := service.Send(owner, group.ID, declined.RecipientID, model.CommunityInviteOptions{}); err != nil {
+		t.Fatalf("resending after the decline cooldown: %v", err)
+	}
 	_, expiredToken, err := service.Send(member, group.ID, nil, model.CommunityInviteOptions{})
 	if err != nil {
 		t.Fatal(err)

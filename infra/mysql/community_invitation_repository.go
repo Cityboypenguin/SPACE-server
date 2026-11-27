@@ -35,6 +35,11 @@ func scanInvitation(row rowScanner) (*model.CommunityInvitation, error) {
 // activeInvitation は「まだ使える招待」の条件（i は community_invitations の別名）。
 const activeInvitation = `i.state = 'pending' AND i.expires_at > ?`
 
+const invitationDeclineCooldown = 72 * time.Hour
+
+// 辞退日時が記録されていない旧データには、招待の作成日時を使う。
+const recentlyDeclinedInvitation = `d.state = 'declined' AND COALESCE(d.responded_at, d.created_at) > ?`
+
 func (r *CommunityInvitationRepository) Create(ctx context.Context, i *model.CommunityInvitation, digest []byte) error {
 	result, err := extractDB(ctx, r.DB).ExecContext(ctx, `
 		INSERT INTO community_invitations (room_id, sender_id, recipient_id, token_digest, message, created_at, expires_at)
@@ -108,7 +113,7 @@ func (r *CommunityInvitationRepository) CandidateStates(ctx context.Context, roo
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(userIDs)), ",")
 	args := make([]any, 0, len(userIDs)+8)
-	args = append(args, roomID, roomID, now.Unix(), roomID, now.Unix(), actorID, actorID, actorID)
+	args = append(args, roomID, roomID, now.Unix(), roomID, now.Add(-invitationDeclineCooldown).Unix(), actorID, actorID, actorID)
 	for _, id := range userIDs {
 		args = append(args, id)
 	}
@@ -116,7 +121,7 @@ func (r *CommunityInvitationRepository) CandidateStates(ctx context.Context, roo
 		SELECT u.id,
 			EXISTS (SELECT 1 FROM room_users ru WHERE ru.room_id = ? AND ru.user_id = u.id),
 			EXISTS (SELECT 1 FROM community_invitations i WHERE i.room_id = ? AND i.recipient_id = u.id AND `+activeInvitation+`),
-			EXISTS (SELECT 1 FROM community_invitations d WHERE d.room_id = ? AND d.recipient_id = u.id AND d.state = 'declined' AND d.expires_at > ?)
+			EXISTS (SELECT 1 FROM community_invitations d WHERE d.room_id = ? AND d.recipient_id = u.id AND `+recentlyDeclinedInvitation+`)
 			OR EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ? AND b.blocked_user_id = u.id) OR (b.user_id = u.id AND b.blocked_user_id = ?))
 			OR u.id = ?
 		FROM users u WHERE u.id IN (`+placeholders+`)`, args...)
@@ -169,9 +174,9 @@ func (r *CommunityInvitationRepository) RecentCount(ctx context.Context, roomID,
 func (r *CommunityInvitationRepository) RecentlyDeclined(ctx context.Context, roomID, recipientID int64, now time.Time) (bool, error) {
 	var exists bool
 	err := extractDB(ctx, r.DB).QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM community_invitations
-		WHERE room_id = ? AND recipient_id = ? AND state = 'declined' AND expires_at > ?)`,
-		roomID, recipientID, now.Unix()).Scan(&exists)
+		SELECT EXISTS (SELECT 1 FROM community_invitations d
+		WHERE d.room_id = ? AND d.recipient_id = ? AND `+recentlyDeclinedInvitation+`)`,
+		roomID, recipientID, now.Add(-invitationDeclineCooldown).Unix()).Scan(&exists)
 	return exists, err
 }
 
