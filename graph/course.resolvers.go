@@ -13,6 +13,9 @@ import (
 
 // RegisterTimetableEntry is the resolver for the registerTimetableEntry field.
 func (r *mutationResolver) RegisterTimetableEntry(ctx context.Context, courseID string) (*gqlmodel.TimetableEntry, error) {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
+		return nil, err
+	}
 	cID, err := decodeGraphID(ctx, "course", courseID)
 	if err != nil {
 		return nil, err
@@ -33,6 +36,9 @@ func (r *mutationResolver) RegisterTimetableEntry(ctx context.Context, courseID 
 
 // RemoveTimetableEntry is the resolver for the removeTimetableEntry field.
 func (r *mutationResolver) RemoveTimetableEntry(ctx context.Context, id string) (bool, error) {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
+		return false, err
+	}
 	tID, err := decodeGraphID(ctx, "timetable", id)
 	if err != nil {
 		return false, err
@@ -42,6 +48,9 @@ func (r *mutationResolver) RemoveTimetableEntry(ctx context.Context, id string) 
 
 // SetTimetableEntryColor is the resolver for the setTimetableEntryColor field.
 func (r *mutationResolver) SetTimetableEntryColor(ctx context.Context, id string, color gqlmodel.TimetableEntryColor) (*gqlmodel.TimetableEntry, error) {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
+		return nil, err
+	}
 	tID, err := decodeGraphID(ctx, "timetable", id)
 	if err != nil {
 		return nil, err
@@ -62,6 +71,9 @@ func (r *mutationResolver) SetTimetableEntryColor(ctx context.Context, id string
 
 // SetMyTimetable is the resolver for the setMyTimetable field.
 func (r *mutationResolver) SetMyTimetable(ctx context.Context, year int32, semester string, baselineEntryIDs []string, courseIDs []string) ([]*gqlmodel.TimetableEntry, error) {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
+		return nil, err
+	}
 	baselineIDs := make([]int64, 0, len(baselineEntryIDs))
 	for _, id := range baselineEntryIDs {
 		numericID, err := decodeGraphID(ctx, "timetable", id)
@@ -102,6 +114,9 @@ func (r *mutationResolver) UpdateCurrentSemester(ctx context.Context, year int32
 
 // SearchCourses is the resolver for the searchCourses field.
 func (r *queryResolver) SearchCourses(ctx context.Context, dayOfWeek string, period int32, keyword *string, limit *int32, offset *int32) (*gqlmodel.CoursePage, error) {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
+		return nil, err
+	}
 	kw := ""
 	if keyword != nil {
 		kw = *keyword
@@ -122,6 +137,9 @@ func (r *queryResolver) SearchCourses(ctx context.Context, dayOfWeek string, per
 
 // MyTimetable is the resolver for the myTimetable field.
 func (r *queryResolver) MyTimetable(ctx context.Context, year *int32, semester *string) ([]*gqlmodel.TimetableEntry, error) {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
+		return nil, err
+	}
 	var y *int
 	if year != nil {
 		v := int(*year)
@@ -142,6 +160,9 @@ func (r *queryResolver) MyTimetable(ctx context.Context, year *int32, semester *
 
 // UserTimetable is the resolver for the userTimetable field.
 func (r *queryResolver) UserTimetable(ctx context.Context, userID string, year *int32, semester *string) ([]*gqlmodel.TimetableEntry, error) {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
+		return nil, err
+	}
 	uID, err := decodeGraphID(ctx, "user", userID)
 	if err != nil {
 		return nil, err
@@ -169,6 +190,9 @@ func (r *queryResolver) UserTimetable(ctx context.Context, userID string, year *
 
 // UserTimetableProfile is the resolver for the userTimetableProfile field.
 func (r *queryResolver) UserTimetableProfile(ctx context.Context, userID string, year *int32, semester *string) (*gqlmodel.UserTimetableProfile, error) {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
+		return nil, err
+	}
 	uID, err := decodeGraphID(ctx, "user", userID)
 	if err != nil {
 		return nil, err
@@ -206,7 +230,7 @@ func (r *queryResolver) CurrentSemester(ctx context.Context) (*gqlmodel.CurrentS
 
 // CourseYears is the resolver for the courseYears field.
 func (r *queryResolver) CourseYears(ctx context.Context) ([]int32, error) {
-	if _, err := requireAuth(ctx); err != nil {
+	if err := r.ensureTimetableEnabled(ctx); err != nil {
 		return nil, err
 	}
 
