@@ -15,6 +15,10 @@ type VideoWriter interface {
 	AttachVideoToMessage(ctx context.Context, messageID, mediaID int64) error
 	// MarkVideoRemoved は動画を期限より前に見えなくする。既に外したものはそのまま。
 	MarkVideoRemoved(ctx context.Context, mediaID int64, reason model.VideoRemovedReason, by int64, at time.Time) error
+	// LockVideoQuota は上限の確かめと保存の間に、同じ利用者（global なら全員）の
+	// 動画の保存が割り込まないよう行ロックを取る。投稿・メッセージの保存と同じ
+	// トランザクションの中で呼ぶ（ロックはコミットかロールバックまで続く）。
+	LockVideoQuota(ctx context.Context, userID int64, global bool) error
 }
 
 // VideoReader は動画を引く（DataLoader 用の一括取得を含む）。
@@ -44,6 +48,26 @@ type VideoPurger interface {
 	ListVideosToPurge(ctx context.Context, q VideoPurgeQuery) ([]*model.Video, error)
 	MarkVideoPurged(ctx context.Context, mediaID int64, at time.Time) error
 	RecordVideoPurgeFailure(ctx context.Context, mediaID int64, message string, nextAttemptAt time.Time) error
+}
+
+// VideoProcessed はサーバーで作り直したファイルの置き場所と実測値。
+type VideoProcessed struct {
+	StorageKey string
+	Probe      model.VideoProbe
+}
+
+// VideoProcessingRepository はサーバーでの作り直し（usecase/video の Processor）が使う口。
+type VideoProcessingRepository interface {
+	// ListVideosToProcess は作り直す前の動画のうち、やり直しの時刻が来ているものの ID を
+	// 古い順に返す。外したもの・実体を消したものは含めない。
+	ListVideosToProcess(ctx context.Context, now time.Time, limit int) ([]int64, error)
+	// MarkVideoProcessed は作り直したファイルへ差し替え、再生できる状態にする。
+	// 作り直す前のまま・ファイルが oldKey のまま・実体を消していない、のときだけ書き換え、
+	// 書き換えたかを返す（偽なら、作ったファイルは呼び出し側が消す）。
+	MarkVideoProcessed(ctx context.Context, mediaID int64, oldKey string, p VideoProcessed) (bool, error)
+	// RecordVideoProcessFailure は失敗を記録し、maxAttempts 回目なら作り直せなかった状態にする。
+	// 作り直せなかった状態にしたかを返す。
+	RecordVideoProcessFailure(ctx context.Context, mediaID int64, message string, nextAttemptAt time.Time, maxAttempts int) (bool, error)
 }
 
 // VideoUsage は量の集計。
@@ -113,4 +137,5 @@ type VideoRepository interface {
 	VideoPurger
 	VideoStatsRepository
 	VideoRetentionRepository
+	VideoProcessingRepository
 }

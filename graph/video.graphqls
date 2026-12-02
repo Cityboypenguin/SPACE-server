@@ -58,12 +58,16 @@ enum VideoStatus {
   EXPIRED
   # 期限より前に外された（管理者・投稿の削除）。
   REMOVED
+  # サーバーで作り直している途中。済むと AVAILABLE になる。サムネイルは見られるが、再生はできない。
+  PROCESSING
+  # サーバーで作り直せなかった。再生できない。
+  FAILED
 }
 
 type Video {
   ID: ID!
   status: VideoStatus!
-  # 再生できる状態のときだけ入る（期限付きの署名付きURL）。
+  # 再生できる状態と、作り直しの途中（PROCESSING）のときだけ入る（期限付きの署名付きURL）。
   thumbnailUrl: String
   durationMs: Int!
   width: Int!

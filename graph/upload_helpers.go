@@ -7,6 +7,8 @@ import (
 	"time"
 
 	gqlmodel "github.com/Cityboypenguin/SPACE-server/graph/model"
+	"github.com/Cityboypenguin/SPACE-server/internal/apperr"
+	"github.com/Cityboypenguin/SPACE-server/internal/authz"
 	"github.com/Cityboypenguin/SPACE-server/internal/upload"
 	"github.com/Cityboypenguin/SPACE-server/model"
 	"github.com/Cityboypenguin/SPACE-server/repository"
@@ -25,6 +27,9 @@ func (r *queryResolver) presignedUploadURL(ctx context.Context, kind upload.Kind
 	// （internal/upload のパッケージコメント参照）。受け入れ時に写した先が
 	// 最終キーになるので、クライアントはここで受け取ったキーをそのまま
 	// ミューテーションへ渡せばよい（キーの形は知らなくてよい）。
+	if err := r.allowImageUploadURL(ctx, kind); err != nil {
+		return nil, err
+	}
 	objectKey, err := kind.NewStagingKey(ownerSegment, contentType)
 	if err != nil {
 		return nil, err
@@ -50,6 +55,29 @@ func (r *queryResolver) presignedUploadURL(ctx context.Context, kind upload.Kind
 		ObjectKey: objectKey,
 		Headers:   uploadHeaders(store),
 	}, nil
+}
+
+// allowImageUploadURL は画像の URL の発行回数を数える。動画本体は VideoService が
+// 別に数えるので除く。規約ドキュメント（管理者だけ）も除く。
+//
+// Azure の署名付きURLでは大きさを縛れないので、URL を取り放題にすると、受け入れずに
+// staging へ巨大なファイルを置き続けられる（1日で消えるが、その間の容量と通信費がかかる）。
+func (r *queryResolver) allowImageUploadURL(ctx context.Context, kind upload.Kind) error {
+	if r.ImageUploadRate == nil || kind.Prefix == upload.Video.Prefix || kind.Prefix == upload.TermsDocument.Prefix {
+		return nil
+	}
+	callerID, err := authz.CallerID(ctx)
+	if err != nil {
+		return err
+	}
+	ok, err := r.ImageUploadRate.Allow(ctx, callerID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperr.InvalidInput("画像のアップロードが短時間に集中しています。しばらく待ってからやり直してください")
+	}
+	return nil
 }
 
 // uploadHeaders は置き場が要求するヘッダーを GraphQL の形へ並べる。

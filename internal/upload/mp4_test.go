@@ -186,35 +186,65 @@ func TestInspectMP4_RejectsInflatedTables(t *testing.T) {
 	}
 }
 
-// PadMP4 は動画の mdat の後ろに 0 を足し、全体を size バイトにする（大きさの境界のテスト用）。
-// mdat の大きさの欄と、mdat の最後にあるサンプルの大きさ（stsz）も書き換えるので、
-// 構造としては正しく、足した分もサンプルが指している（未参照の領域にはならない）。
+// PadMP4 は動画を全体 size バイトに膨らませる（大きさの境界のテスト用）。
+// 足すのは映像の最後のサンプルに付けた filler data（0xFF の並び）で、表も合わせて
+// 書き換えるので、構造としても中身の検査としても正しいまま。
 func padMP4(t *testing.T, b []byte, size int) []byte {
 	t.Helper()
-	i := bytes.Index(b, []byte("mdat"))
-	if i < 4 {
-		t.Fatal("no mdat")
-	}
-	start := i - 4
-	if int(binary.BigEndian.Uint32(b[start:]))+start != len(b) {
-		t.Fatal("mdat is not the last box")
-	}
 	grow := size - len(b)
-	out := make([]byte, size)
-	copy(out, b)
-	// 先にサンプルを伸ばす（mdat の欄を書き換えた後だと、元の長さでは読めなくなる）。
-	if grow > 0 {
-		growLastSample(t, out[:len(b)], int64(len(b)), uint32(grow))
+	if grow == 0 {
+		return bytes.Clone(b)
 	}
-	binary.BigEndian.PutUint32(out[start:], uint32(size-start))
-	return out
+	tracks := tracksOf(t, b)
+	ls := tracks.video.nalLengthSize
+	if grow < ls+2 {
+		t.Fatalf("grow %d is too small for a filler NAL", grow)
+	}
+	nal := make([]byte, grow)
+	n := grow - ls
+	for i := range ls {
+		nal[ls-1-i] = byte(n >> (8 * i))
+	}
+	nal[ls] = nalFiller
+	for i := ls + 1; i < grow-1; i++ {
+		nal[i] = 0xFF
+	}
+	nal[grow-1] = 0x80
+	return insertIntoLastSample(t, b, "vide", nal)
 }
 
-// growLastSample は、ファイルの末尾 oldEnd で終わるサンプルの stsz の値を grow だけ増やす。
-// children が返すのは b の部分スライスなので、書き換えはそのまま b に入る。
-func growLastSample(t *testing.T, b []byte, oldEnd int64, grow uint32) {
+// tracksOf は b を検査してトラックを返す（テストの組み立て用）。
+func tracksOf(t *testing.T, b []byte) mp4Tracks {
 	t.Helper()
-	top, err := children(b)
+	head := b
+	if len(head) > videoHeadLimit {
+		head = head[:videoHeadLimit]
+	}
+	_, tracks, err := inspectMP4(head, int64(len(b)))
+	if err != nil {
+		t.Fatalf("inspectMP4: %v", err)
+	}
+	return tracks
+}
+
+// insertIntoLastSample は handler（"vide" / "soun"）のトラックの最後のサンプルの後ろに
+// extra を差し込み、そのサンプルの大きさ（stsz）・後ろにあるチャンクの位置（stco）・
+// mdat の大きさを合わせて書き換える。
+func insertIntoLastSample(t *testing.T, b []byte, handler string, extra []byte) []byte {
+	t.Helper()
+	tracks := tracksOf(t, b)
+	tr := tracks.video
+	if handler == "soun" {
+		tr = tracks.audio
+	}
+	if tr == nil || len(tr.samples) == 0 {
+		t.Fatalf("no %s track", handler)
+	}
+	at := tr.samples[len(tr.samples)-1].end
+	grow := uint32(len(extra))
+
+	out := bytes.Clone(b)
+	top, err := children(out)
 	if err != nil {
 		t.Fatalf("children: %v", err)
 	}
@@ -223,24 +253,35 @@ func growLastSample(t *testing.T, b []byte, oldEnd int64, grow uint32) {
 		t.Fatalf("moov: %v", err)
 	}
 	for _, trak := range moov["trak"] {
+		mdia := descend(t, trak, "mdia")
+		hdlr := mdia["hdlr"][0]
 		stbl := descend(t, trak, "mdia", "minf", "stbl")
-		sizes, err := readStsz(stbl)
-		if err != nil {
-			t.Fatalf("stsz: %v", err)
+		if string(hdlr[8:12]) == handler {
+			stsz := stbl["stsz"][0]
+			if binary.BigEndian.Uint32(stsz[4:]) != 0 {
+				t.Fatal("stsz uses a fixed sample size")
+			}
+			count := int(binary.BigEndian.Uint32(stsz[8:]))
+			last := 12 + 4*(count-1)
+			binary.BigEndian.PutUint32(stsz[last:], binary.BigEndian.Uint32(stsz[last:])+grow)
 		}
-		spans, err := checkSampleLayout(stbl, sizes, 0, oldEnd)
-		if err != nil || len(spans) == 0 || spans[len(spans)-1].end != oldEnd {
-			continue
+		stco := stbl["stco"][0]
+		for i := range int(binary.BigEndian.Uint32(stco[4:])) {
+			p := stco[8+4*i:]
+			if off := binary.BigEndian.Uint32(p); int64(off) >= at {
+				binary.BigEndian.PutUint32(p, off+grow)
+			}
 		}
-		stsz := stbl["stsz"][0]
-		if binary.BigEndian.Uint32(stsz[4:]) != 0 {
-			t.Fatal("stsz uses a fixed sample size")
-		}
-		last := 12 + 4*(len(sizes)-1)
-		binary.BigEndian.PutUint32(stsz[last:], sizes[len(sizes)-1]+grow)
-		return
 	}
-	t.Fatal("no sample ends at the end of mdat")
+	i := bytes.Index(out, []byte("mdat"))
+	start := i - 4
+	binary.BigEndian.PutUint32(out[start:], binary.BigEndian.Uint32(out[start:])+grow)
+
+	res := make([]byte, 0, len(out)+len(extra))
+	res = append(res, out[:at]...)
+	res = append(res, extra...)
+	res = append(res, out[at:]...)
+	return res
 }
 
 func descend(t *testing.T, b []byte, path ...string) map[string][][]byte {
@@ -255,6 +296,178 @@ func descend(t *testing.T, b []byte, path ...string) map[string][][]byte {
 		}
 	}
 	return m
+}
+
+// lengthPrefixed は NAL に4バイトの長さを付ける（テスト用の動画はどれも4バイト）。
+func lengthPrefixed(t *testing.T, b []byte, nal []byte) []byte {
+	t.Helper()
+	if ls := tracksOf(t, b).video.nalLengthSize; ls != 4 {
+		t.Fatalf("nal length size = %d", ls)
+	}
+	out := binary.BigEndian.AppendUint32(nil, uint32(len(nal)))
+	return append(out, nal...)
+}
+
+func TestInspectMP4Full_AcceptsPaddedWithFiller(t *testing.T) {
+	b := padMP4(t, fixture(t, "landscape.mp4"), 3_000_000)
+	if _, err := InspectMP4Full(b); err != nil {
+		t.Fatalf("InspectMP4Full: %v", err)
+	}
+}
+
+// サンプルの中に埋め込んだデータは、入れ物の種類ごとに落ちる。
+func TestInspectMP4Full_RejectsDataHiddenInSamples(t *testing.T) {
+	base := fixture(t, "landscape.mp4")
+	noZeros := bytes.Repeat([]byte("hidden-archive-"), 600) // 約9KB、00 を含まない
+	zipLike := append([]byte("PK\x03\x04\x14\x00\x00\x00\x08\x00"), bytes.Repeat([]byte{0x00, 0x00, 0x01, 0x42}, 100)...)
+	cases := []struct {
+		name  string
+		build func() []byte
+	}{
+		{"big SEI", func() []byte {
+			return insertIntoLastSample(t, base, "vide", lengthPrefixed(t, base, append([]byte{nalSEI}, noZeros...)))
+		}},
+		{"undefined NAL type 31", func() []byte {
+			return insertIntoLastSample(t, base, "vide", lengthPrefixed(t, base, append([]byte{31}, "secret"...)))
+		}},
+		{"SVC extension NAL type 14", func() []byte {
+			return insertIntoLastSample(t, base, "vide", lengthPrefixed(t, base, append([]byte{14}, "secret"...)))
+		}},
+		{"filler with data", func() []byte {
+			return insertIntoLastSample(t, base, "vide", lengthPrefixed(t, base, append([]byte{nalFiller}, "secret\x80"...)))
+		}},
+		{"raw bytes pasted into a slice", func() []byte {
+			// 先頭は映像として通る形（first_mb=0, slice_type=7, pps=0）にして、中身に生のデータ。
+			nal := append([]byte{0x21, 0x88, 0xC0}, zipLike...)
+			return insertIntoLastSample(t, base, "vide", lengthPrefixed(t, base, nal))
+		}},
+		{"slice starting past the last macroblock", func() []byte {
+			// first_mb_in_slice = 254（320×180 は 20×12 = 240 マクロブロック）。
+			return insertIntoLastSample(t, base, "vide", lengthPrefixed(t, base, []byte{0x21, 0x01, 0xFF, 0xFF, 0x80}))
+		}},
+		{"truncated NAL length", func() []byte {
+			return insertIntoLastSample(t, base, "vide", []byte{0x00, 0x00, 0x10, 0x00, 0x21})
+		}},
+		{"slice pointing at a PPS that was never sent", func() []byte {
+			// first_mb=0, slice_type=7, pps_id=5（avcC にあるのは 0 だけ）。
+			return insertIntoLastSample(t, base, "vide", lengthPrefixed(t, base, []byte{0x21, 0x88, 0x34}))
+		}},
+		{"slice type out of range", func() []byte {
+			// first_mb=0, slice_type=12, pps_id=0。
+			return insertIntoLastSample(t, base, "vide", lengthPrefixed(t, base, []byte{0x21, 0x8D, 0x80}))
+		}},
+		{"first frame is not a key frame", func() []byte {
+			return withoutIDRInFirstSample(t, base)
+		}},
+		{"oversized AAC frame", func() []byte {
+			return insertIntoLastSample(t, base, "soun", noZeros[:2000])
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := c.build()
+			if _, err := inspect(b); err != nil {
+				t.Fatalf("structure check should pass (to prove the sample check is what rejects it): %v", err)
+			}
+			_, err := InspectMP4Full(b)
+			if !errors.Is(err, errVideoSamples) {
+				t.Fatalf("err = %v, want errVideoSamples", err)
+			}
+		})
+	}
+}
+
+// withoutIDRInFirstSample は最初のサンプルの IDR スライスを、大きさを変えずに
+// 非 IDR スライスと名乗らせる（キーフレームから始まらない動画）。
+func withoutIDRInFirstSample(t *testing.T, b []byte) []byte {
+	t.Helper()
+	tr := tracksOf(t, b).video
+	if tr.ppsIDs[5] {
+		t.Fatal("fixture unexpectedly has PPS 5")
+	}
+	out := bytes.Clone(b)
+	s := tr.samples[0]
+	changed := false
+	for pos := s.start; pos+4 < s.end; {
+		n := int64(binary.BigEndian.Uint32(out[pos:]))
+		if out[pos+4]&0x1f == nalSliceIDR {
+			out[pos+4] = out[pos+4]&^0x1f | nalSliceNonIDR
+			changed = true
+		}
+		pos += 4 + n
+	}
+	if !changed {
+		t.Fatal("first sample has no IDR slice")
+	}
+	return out
+}
+
+// 音声の大きさの検査は、トラックの情報だけで確かめる。
+func TestCheckAudioSamples(t *testing.T) {
+	frames := func(n int, size int64) []span {
+		out := make([]span, n)
+		for i := range out {
+			out[i] = span{int64(i) * size, int64(i+1) * size}
+		}
+		return out
+	}
+	body := make([]byte, 200_000)
+	cases := []struct {
+		name string
+		tr   trackInfo
+		ok   bool
+	}{
+		// 1秒に 40×1000 バイト = 320kbps（上限 384kbps 以内）。
+		{"normal bitrate", trackInfo{channels: 2, mediaTimescale: 1000, mediaDuration: 1000, samples: frames(40, 1000)}, true},
+		// 1秒に 100×1000 バイト = 800kbps。1フレームは上限内でも、全体で多すぎる。
+		{"bitrate too high", trackInfo{channels: 2, mediaTimescale: 1000, mediaDuration: 1000, samples: frames(100, 1000)}, false},
+		// 長さを 10ms と名乗っても1秒として測るので、320kbps 相当は通る（割り算で水増しされない）。
+		{"tiny declared duration is measured as one second", trackInfo{channels: 2, mediaTimescale: 1000, mediaDuration: 10, samples: frames(40, 1000)}, true},
+		{"frame over the per-channel limit", trackInfo{channels: 1, mediaTimescale: 1000, mediaDuration: 1000, samples: frames(1, 769)}, false},
+		{"three channels", trackInfo{channels: 3, mediaTimescale: 1000, mediaDuration: 1000, samples: frames(1, 100)}, false},
+		{"no channels", trackInfo{channels: 0, mediaTimescale: 1000, mediaDuration: 1000, samples: frames(1, 100)}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := checkAudioSamples(body, &c.tr)
+			if c.ok && err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+			if !c.ok && !errors.Is(err, errVideoSamples) {
+				t.Fatalf("err = %v, want errVideoSamples", err)
+			}
+		})
+	}
+}
+
+func TestHasStartCodeEmulation(t *testing.T) {
+	cases := map[string]struct {
+		b    []byte
+		want bool
+	}{
+		"plain":              {[]byte{1, 2, 3, 4}, false},
+		"escaped":            {[]byte{0, 0, 3, 0, 0, 3, 1}, false},
+		"start code":         {[]byte{9, 0, 0, 1, 9}, true},
+		"three zeros":        {[]byte{0, 0, 0}, true},
+		"00 00 02":           {[]byte{7, 0, 0, 2}, true},
+		"zeros split by one": {[]byte{0, 1, 0, 1, 0}, false},
+	}
+	for name, c := range cases {
+		if got := hasStartCodeEmulation(c.b); got != c.want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
+func TestBitReaderUE(t *testing.T) {
+	// 1 | 010 | 011 | 00100 | 0001000 → 0, 1, 2, 3, 7
+	br := newBitReader([]byte{0b10100110, 0b01000001, 0b00000000})
+	for _, want := range []uint32{0, 1, 2, 3, 7} {
+		got, ok := br.ue()
+		if !ok || got != want {
+			t.Fatalf("ue = %d, %v; want %d", got, ok, want)
+		}
+	}
 }
 
 // mdat の中に、どのサンプルも指していない大きな領域があるものは落ちる

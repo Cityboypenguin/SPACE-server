@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Cityboypenguin/SPACE-server/internal/apperr"
+	"github.com/Cityboypenguin/SPACE-server/internal/audit"
 	"github.com/Cityboypenguin/SPACE-server/internal/authz"
 	"github.com/Cityboypenguin/SPACE-server/internal/logger"
 	"github.com/Cityboypenguin/SPACE-server/model"
@@ -59,20 +60,39 @@ type ReportedVideoView struct {
 	ThumbnailURL string
 }
 
-// fileRemains は通報の写しが指す動画のファイルが残っているか。
-func (s *Service) fileRemains(ctx context.Context, mediaID int64) (bool, error) {
+// reportedFile は通報の写しが指す動画の、今のファイルのキーを返す。ファイルが残っていなければ
+// 空を返す。
+//
+// 写しのキー（rv.StorageKey）は通報した時点のもので、その後サーバーで作り直すと
+// ファイルが新しいキーへ移り、元のファイルは消える。なので media の行が残っていれば
+// そちらの今のキーを使う。作り直す前・作り直せなかった動画は err で断る（作り直す前の
+// ファイルは管理者にも配らない）。
+//
+// media の行が消えている（退会）なら、残した記録（reported_video_retentions）のキーを使う。
+// 退会の時点で作り直す前だった動画は、元のファイルがそのまま残る（作り直しは media の
+// 行を見て進むので、行が消えると止まる）。
+func (s *Service) reportedFile(ctx context.Context, mediaID int64) (string, error) {
 	v, _, err := s.d.Videos.GetVideo(ctx, mediaID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if v != nil {
-		return v.PurgedAt == nil, nil
+		if v.PurgedAt != nil {
+			return "", nil
+		}
+		if !v.Playable() {
+			return "", processingErr(v)
+		}
+		return v.StorageKey, nil
 	}
 	rv, err := s.d.Videos.GetRetention(ctx, mediaID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return rv != nil && rv.PurgedAt == nil, nil
+	if rv == nil || rv.PurgedAt != nil {
+		return "", nil
+	}
+	return rv.StorageKey, nil
 }
 
 // ViewReportedVideo は管理者だけが呼ぶ（通報の写しは管理者しか読めない）。
@@ -81,11 +101,15 @@ func (s *Service) ViewReportedVideo(ctx context.Context, rv *model.ReportedConte
 	if _, err := authz.RequireAdmin(ctx); err != nil {
 		return view, err
 	}
-	ok, err := s.fileRemains(ctx, rv.MediaID)
-	if err != nil || !ok {
+	key, err := s.reportedFile(ctx, rv.MediaID)
+	if apperr.CodeOf(err) == apperr.CodeNotFound {
+		// 処理中・処理できなかった動画。再生はできないが、サムネイルは見せる。
+		err = nil
+	} else if err != nil || key == "" {
 		return view, err
+	} else {
+		view.Available = true
 	}
-	view.Available = true
 	expiry := s.d.Now().Add(thumbnailURLTTL).Truncate(thumbnailURLWindow).Add(thumbnailURLWindow)
 	url, err := s.d.Store.SignedReadURL(ctx, rv.ThumbnailKey, expiry)
 	if err != nil {
@@ -105,17 +129,18 @@ func (s *Service) RequestReportedPlayback(ctx context.Context, rv *model.Reporte
 	if rv == nil {
 		return Playback{}, apperr.NotFound("この通報に動画はありません")
 	}
-	ok, err := s.fileRemains(ctx, rv.MediaID)
+	key, err := s.reportedFile(ctx, rv.MediaID)
 	if err != nil {
 		return Playback{}, err
 	}
-	if !ok {
+	if key == "" {
 		return Playback{}, apperr.NotFound("動画のファイルは既に削除されています")
 	}
 	expiry := s.d.Now().Add(playbackURLTTL)
-	url, err := s.d.Store.SignedReadURL(ctx, rv.StorageKey, expiry)
+	url, err := s.d.Store.SignedReadURL(ctx, key, expiry)
 	if err != nil {
 		return Playback{}, fmt.Errorf("failed to issue a playback URL: %w", err)
 	}
+	audit.LogVideoPlaybackIssued(ctx, rv.MediaID, "report", 0, expiry)
 	return Playback{URL: url, ExpiresAt: expiry}, nil
 }

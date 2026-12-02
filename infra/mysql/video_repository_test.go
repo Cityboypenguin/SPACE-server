@@ -29,7 +29,9 @@ var videoTestDDL = []string{
 		duration_ms INT NOT NULL, fps_milli INT NOT NULL, has_audio TINYINT(1) NOT NULL,
 		removed_at BIGINT NULL, removed_reason VARCHAR(20) NULL, removed_by BIGINT NULL,
 		purged_at BIGINT NULL, purge_attempts INT NOT NULL DEFAULT 0,
-		purge_next_attempt_at BIGINT NULL, purge_last_error VARCHAR(255) NULL, PRIMARY KEY (media_id))`,
+		purge_next_attempt_at BIGINT NULL, purge_last_error VARCHAR(255) NULL,
+		processing_state VARCHAR(20) NOT NULL DEFAULT 'ready', process_attempts INT NOT NULL DEFAULT 0,
+		process_next_attempt_at BIGINT NULL, process_last_error VARCHAR(255) NULL, PRIMARY KEY (media_id))`,
 	`CREATE TABLE posts (id BIGINT NOT NULL, deleted_at BIGINT NULL, PRIMARY KEY (id))`,
 	`CREATE TABLE messages (id BIGINT NOT NULL, deleted_at BIGINT NULL, PRIMARY KEY (id))`,
 	`CREATE TABLE post_videos (post_id BIGINT NOT NULL, media_id BIGINT NOT NULL, PRIMARY KEY (post_id), UNIQUE KEY (media_id))`,
@@ -313,10 +315,10 @@ func TestVideoMigrations(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	for _, n := range []string{"136_set_video_retention_to_60_days", "135_create_reported_video_retentions", "134_create_video_daily_stats", "133_insert_default_video_settings", "132_create_message_videos", "131_create_post_videos", "130_create_video_assets"} {
+	for _, n := range []string{"144_add_video_processing_state", "136_set_video_retention_to_60_days", "135_create_reported_video_retentions", "134_create_video_daily_stats", "133_insert_default_video_settings", "132_create_message_videos", "131_create_post_videos", "130_create_video_assets"} {
 		apply(n + ".down.sql")
 	}
-	for _, n := range []string{"130_create_video_assets", "131_create_post_videos", "132_create_message_videos", "133_insert_default_video_settings", "134_create_video_daily_stats", "135_create_reported_video_retentions", "136_set_video_retention_to_60_days"} {
+	for _, n := range []string{"130_create_video_assets", "131_create_post_videos", "132_create_message_videos", "133_insert_default_video_settings", "134_create_video_daily_stats", "135_create_reported_video_retentions", "136_set_video_retention_to_60_days", "144_add_video_processing_state"} {
 		apply(n + ".up.sql")
 	}
 }
@@ -405,5 +407,124 @@ func TestVideoRepository_RetainReportedMessageVideos(t *testing.T) {
 	}
 	if missing, err := repo.GetRetention(ctx, 999); err != nil || missing != nil {
 		t.Errorf("missing retention = %v, %v", missing, err)
+	}
+}
+
+// LockVideoQuota は同じ利用者の2つ目のトランザクションを、1つ目が終わるまで待たせる。
+func TestVideoRepository_LockVideoQuotaSerializesSameUser(t *testing.T) {
+	ddl := append([]string{
+		`CREATE TABLE users (id BIGINT NOT NULL, PRIMARY KEY (id))`,
+		"CREATE TABLE system_settings (`key` VARCHAR(100) NOT NULL, value TEXT NOT NULL, PRIMARY KEY (`key`))",
+	}, videoTestDDL...)
+	db, cleanup := throwawaySchemaDB(t, "space_video_lock", ddl)
+	defer cleanup()
+	mustExec(t, db, `INSERT INTO users (id) VALUES (1)`)
+	mustExec(t, db, "INSERT INTO system_settings (`key`, value) VALUES ('video_total_bytes_limit', '0')")
+	repo := NewMySQLVideoRepository(db)
+	txm := NewMySQLTxManager(db)
+
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	firstDone := make(chan error, 1)
+	go func() {
+		firstDone <- txm.RunInTx(context.Background(), func(ctx context.Context) error {
+			if err := repo.LockVideoQuota(ctx, 1, true); err != nil {
+				return err
+			}
+			close(locked)
+			<-release
+			return nil
+		})
+	}()
+	<-locked
+
+	secondDone := make(chan error, 1)
+	go func() {
+		secondDone <- txm.RunInTx(context.Background(), func(ctx context.Context) error {
+			return repo.LockVideoQuota(ctx, 1, false)
+		})
+	}()
+	select {
+	case err := <-secondDone:
+		t.Fatalf("second transaction got the lock while the first held it (err=%v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(release)
+	if err := <-firstDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-secondDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 作り直し: 新しい動画は処理中から始まり、拾う・差し替える・失敗を数えて諦める、が SQL の条件どおりに動く。
+func TestVideoRepository_Processing(t *testing.T) {
+	db, cleanup := throwawaySchemaDB(t, "space_video_process", videoTestDDL)
+	defer cleanup()
+	repo := NewMySQLVideoRepository(db)
+	ctx := context.Background()
+	now := time.Unix(2_000_000_000, 0)
+
+	a := newTestVideo(t, repo, now.Add(-time.Hour), 100)
+	b := newTestVideo(t, repo, now.Add(-time.Hour), 200)
+	removed := newTestVideo(t, repo, now.Add(-time.Hour), 300)
+	if err := repo.MarkVideoRemoved(ctx, removed.MediaID, model.VideoRemovedByAuthor, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := repo.GetVideo(ctx, a.MediaID)
+	if err != nil || got == nil || got.Processing != model.VideoPending {
+		t.Fatalf("new video: %+v, %v; want pending", got, err)
+	}
+
+	ids, err := repo.ListVideosToProcess(ctx, now, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(ids) != fmt.Sprint([]int64{a.MediaID, b.MediaID}) {
+		t.Fatalf("to process = %v, want [%d %d] (removed videos are skipped)", ids, a.MediaID, b.MediaID)
+	}
+
+	// 差し替えは、元のキーが一致するときだけ。
+	p := repository.VideoProcessed{StorageKey: "videos/1/new.mp4", Probe: model.VideoProbe{SizeBytes: 90, DurationMs: 59_000, Width: 1280, Height: 720, FPSMilli: 30_000, HasAudio: true}}
+	if ok, err := repo.MarkVideoProcessed(ctx, a.MediaID, "videos/1/other.mp4", p); err != nil || ok {
+		t.Fatalf("mismatched key: ok=%v err=%v", ok, err)
+	}
+	if ok, err := repo.MarkVideoProcessed(ctx, a.MediaID, a.StorageKey, p); err != nil || !ok {
+		t.Fatalf("MarkVideoProcessed: ok=%v err=%v", ok, err)
+	}
+	got, _, _ = repo.GetVideo(ctx, a.MediaID)
+	if got.Processing != model.VideoReady || got.StorageKey != "videos/1/new.mp4" || got.SizeBytes != 90 || got.DurationMs != 59_000 {
+		t.Fatalf("after processing: %+v", got)
+	}
+	// 2回目は書き換えない（もう処理中ではない）。
+	if ok, _ := repo.MarkVideoProcessed(ctx, a.MediaID, "videos/1/new.mp4", p); ok {
+		t.Error("processed twice")
+	}
+
+	// 失敗: 次の時刻まで拾わず、3回目で諦める。
+	for i := 1; i <= 3; i++ {
+		failed, err := repo.RecordVideoProcessFailure(ctx, b.MediaID, "ffmpeg failed", now.Add(time.Minute), 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if failed != (i == 3) {
+			t.Fatalf("attempt %d: failed = %v", i, failed)
+		}
+		if i == 1 {
+			if ids, _ := repo.ListVideosToProcess(ctx, now, 10); len(ids) != 0 {
+				t.Fatalf("picked up before the retry time: %v", ids)
+			}
+			if ids, _ := repo.ListVideosToProcess(ctx, now.Add(time.Minute), 10); len(ids) != 1 {
+				t.Fatalf("not picked up at the retry time: %v", ids)
+			}
+		}
+	}
+	got, _, _ = repo.GetVideo(ctx, b.MediaID)
+	if got.Processing != model.VideoFailed {
+		t.Fatalf("state = %s, want failed", got.Processing)
+	}
+	if ids, _ := repo.ListVideosToProcess(ctx, now.Add(time.Hour), 10); len(ids) != 0 {
+		t.Fatalf("failed video picked up again: %v", ids)
 	}
 }

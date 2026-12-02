@@ -97,10 +97,41 @@ var (
 )
 
 // InspectMP4 は動画ファイルの先頭 head（ファイル全体の大きさは fileSize）を読み、
-// 受け付けてよい動画かを確かめて実測値を返す。
+// 受け付けてよい動画かを確かめて実測値を返す。見るのは構造（表）まで。
+// サンプルの中身まで見るときは InspectMP4Full を使う。
 func InspectMP4(head []byte, fileSize int64) (VideoInfo, error) {
+	info, _, err := inspectMP4(head, fileSize)
+	return info, err
+}
+
+// InspectMP4Full はファイル全体 body を受け取り、InspectMP4 の検査に加えて
+// 各サンプルの中身が H.264 / AAC として筋の通った形かを確かめる（mp4_samples.go）。
+func InspectMP4Full(body []byte) (VideoInfo, error) {
+	head := body
+	if len(head) > videoHeadLimit {
+		head = head[:videoHeadLimit]
+	}
+	info, tracks, err := inspectMP4(head, int64(len(body)))
+	if err != nil {
+		return VideoInfo{}, err
+	}
+	if err := checkVideoSamples(body, tracks.video); err != nil {
+		return VideoInfo{}, err
+	}
+	if tracks.audio != nil {
+		if err := checkAudioSamples(body, tracks.audio); err != nil {
+			return VideoInfo{}, err
+		}
+	}
+	return info, nil
+}
+
+// mp4Tracks は inspectMP4 が読んだトラック。audio は無ければ nil。
+type mp4Tracks struct{ video, audio *trackInfo }
+
+func inspectMP4(head []byte, fileSize int64) (VideoInfo, mp4Tracks, error) {
 	if fileSize <= 0 || int64(len(head)) > fileSize {
-		return VideoInfo{}, errVideoBroken
+		return VideoInfo{}, mp4Tracks{}, errVideoBroken
 	}
 	var (
 		off       int64
@@ -114,60 +145,60 @@ func InspectMP4(head []byte, fileSize int64) (VideoInfo, error) {
 		if err != nil {
 			if off >= int64(len(head)) {
 				// 先頭に読んだ範囲で moov と mdat の頭まで届かなかった。
-				return VideoInfo{}, errVideoNotFast
+				return VideoInfo{}, mp4Tracks{}, errVideoNotFast
 			}
-			return VideoInfo{}, errVideoBroken
+			return VideoInfo{}, mp4Tracks{}, errVideoBroken
 		}
 		end := off + h.size
 		switch h.typ {
 		case "ftyp":
 			if sawFtyp || off != 0 || end > int64(len(head)) {
-				return VideoInfo{}, errVideoNotMP4
+				return VideoInfo{}, mp4Tracks{}, errVideoNotMP4
 			}
 			if !isMP4Brand(head[off+h.hdr : end]) {
-				return VideoInfo{}, errVideoNotMP4
+				return VideoInfo{}, mp4Tracks{}, errVideoNotMP4
 			}
 			sawFtyp = true
 		case "moov":
 			if !sawFtyp || moov != nil {
-				return VideoInfo{}, errVideoBroken
+				return VideoInfo{}, mp4Tracks{}, errVideoBroken
 			}
 			if end > int64(len(head)) {
-				return VideoInfo{}, errVideoNotFast
+				return VideoInfo{}, mp4Tracks{}, errVideoNotFast
 			}
 			moov = head[off+h.hdr : end]
 		case "mdat":
 			if !sawFtyp {
-				return VideoInfo{}, errVideoNotMP4
+				return VideoInfo{}, mp4Tracks{}, errVideoNotMP4
 			}
 			if moov == nil {
 				// moov が mdat の後ろにある（先頭に置かれていない）。
-				return VideoInfo{}, errVideoNotFast
+				return VideoInfo{}, mp4Tracks{}, errVideoNotFast
 			}
 			if mdatStart >= 0 {
-				return VideoInfo{}, errVideoBroken
+				return VideoInfo{}, mp4Tracks{}, errVideoBroken
 			}
 			mdatStart, mdatEnd = off+h.hdr, end
 			if mdatEnd != fileSize {
 				// mdat の後ろに何かが付いている。書き出し方として想定しておらず、
 				// 何が付いているかも読まないと分からないので受け付けない。
-				return VideoInfo{}, errVideoBroken
+				return VideoInfo{}, mp4Tracks{}, errVideoBroken
 			}
 		case "free", "skip", "wide":
 			// 詰め物。中身は見ない。
 		case "moof", "mfra", "sidx", "styp":
 			// 断片化した MP4。表が moov に揃っておらず、ここでは検査しきれない。
-			return VideoInfo{}, errVideoNotFast
+			return VideoInfo{}, mp4Tracks{}, errVideoNotFast
 		default:
-			return VideoInfo{}, errVideoBroken
+			return VideoInfo{}, mp4Tracks{}, errVideoBroken
 		}
 		off = end
 	}
 	if !sawFtyp {
-		return VideoInfo{}, errVideoNotMP4
+		return VideoInfo{}, mp4Tracks{}, errVideoNotMP4
 	}
 	if moov == nil || mdatStart < 0 {
-		return VideoInfo{}, errVideoBroken
+		return VideoInfo{}, mp4Tracks{}, errVideoBroken
 	}
 	return inspectMoov(moov, mdatStart, mdatEnd, fileSize)
 }
@@ -371,8 +402,14 @@ type trackInfo struct {
 	sampleCount    int
 	codec          string
 	width, height  int
-	// spans はサンプルが指している範囲（チャンクごと）。checkOverhead が使う。
-	spans []span
+	// samples はサンプルごとのファイル上の範囲（表の順）。checkOverhead と
+	// サンプルの中身の検査（mp4_samples.go）が使う。
+	samples []span
+	// 映像のみ: NAL の長さ欄のバイト数（avcC）と、avcC にある PPS の ID。
+	nalLengthSize int
+	ppsIDs        map[uint32]bool
+	// 音声のみ: チャンネル数（AudioSampleEntry）。
+	channels int
 }
 
 // span はファイル上の [start, end) の範囲。
@@ -408,53 +445,53 @@ func checkOverhead(spans []span, fileSize int64) error {
 	return nil
 }
 
-func inspectMoov(moov []byte, mdatStart, mdatEnd, fileSize int64) (VideoInfo, error) {
+func inspectMoov(moov []byte, mdatStart, mdatEnd, fileSize int64) (VideoInfo, mp4Tracks, error) {
 	m, err := children(moov)
 	if err != nil {
-		return VideoInfo{}, err
+		return VideoInfo{}, mp4Tracks{}, err
 	}
 	if len(m["mvex"]) > 0 {
-		return VideoInfo{}, errVideoNotFast
+		return VideoInfo{}, mp4Tracks{}, errVideoNotFast
 	}
 	mvhd, err := one(m, "mvhd")
 	if err != nil {
-		return VideoInfo{}, err
+		return VideoInfo{}, mp4Tracks{}, err
 	}
 	movieTimescale, movieDuration, err := timeFields(mvhd)
 	if err != nil {
-		return VideoInfo{}, err
+		return VideoInfo{}, mp4Tracks{}, err
 	}
 
 	var video, audio *trackInfo
 	for _, trak := range m["trak"] {
 		t, err := inspectTrak(trak, mdatStart, mdatEnd)
 		if err != nil {
-			return VideoInfo{}, err
+			return VideoInfo{}, mp4Tracks{}, err
 		}
 		switch t.handler {
 		case "vide":
 			if video != nil {
-				return VideoInfo{}, errVideoTracks
+				return VideoInfo{}, mp4Tracks{}, errVideoTracks
 			}
 			video = t
 		case "soun":
 			if audio != nil {
-				return VideoInfo{}, errVideoTracks
+				return VideoInfo{}, mp4Tracks{}, errVideoTracks
 			}
 			audio = t
 		default:
-			return VideoInfo{}, errVideoTracks
+			return VideoInfo{}, mp4Tracks{}, errVideoTracks
 		}
 	}
 	if video == nil {
-		return VideoInfo{}, errVideoBroken
+		return VideoInfo{}, mp4Tracks{}, errVideoBroken
 	}
-	spans := video.spans
+	spans := video.samples
 	if audio != nil {
-		spans = append(spans, audio.spans...)
+		spans = append(spans, audio.samples...)
 	}
 	if err := checkOverhead(spans, fileSize); err != nil {
-		return VideoInfo{}, err
+		return VideoInfo{}, mp4Tracks{}, err
 	}
 
 	// 長さは、ムービー全体・各トラックのどれで測っても上限内であること。
@@ -467,34 +504,34 @@ func inspectMoov(moov []byte, mdatStart, mdatEnd, fileSize int64) (VideoInfo, er
 	if audio != nil {
 		durMs = max(durMs, toMs(audio.tkhdDuration, movieTimescale))
 		if toMs(audio.mediaDuration, audio.mediaTimescale) > videoMaxDurationMs+audioPrimingSlackMs {
-			return VideoInfo{}, errVideoTooLong
+			return VideoInfo{}, mp4Tracks{}, errVideoTooLong
 		}
 	}
 	if durMs > videoMaxDurationMs {
-		return VideoInfo{}, errVideoTooLong
+		return VideoInfo{}, mp4Tracks{}, errVideoTooLong
 	}
 
 	// 解像度は符号化された大きさ（avc1）と表示の大きさ（tkhd）の両方を見る。
 	// 表示側だけ小さく名乗って、中身は 4K という入力を通さないため。
 	if !withinVideoBox(video.width, video.height) {
 		if video.width <= 0 || video.height <= 0 {
-			return VideoInfo{}, errVideoBroken
+			return VideoInfo{}, mp4Tracks{}, errVideoBroken
 		}
-		return VideoInfo{}, errVideoTooLarge
+		return VideoInfo{}, mp4Tracks{}, errVideoTooLarge
 	}
 	// tkhd の寸法を 0 で書く書き出しがあるので、0 のときは符号化側の寸法で足りる。
 	if video.tkhdW != 0 || video.tkhdH != 0 {
 		if !withinVideoBox(int(video.tkhdW), int(video.tkhdH)) {
-			return VideoInfo{}, errVideoTooLarge
+			return VideoInfo{}, mp4Tracks{}, errVideoTooLarge
 		}
 	}
 
 	if video.mediaDuration == 0 || video.sampleCount == 0 {
-		return VideoInfo{}, errVideoBroken
+		return VideoInfo{}, mp4Tracks{}, errVideoBroken
 	}
 	fpsMilli := int64(video.sampleCount) * 1000 * int64(video.mediaTimescale) / int64(video.mediaDuration)
 	if fpsMilli > videoMaxFPSMilli {
-		return VideoInfo{}, errVideoFPS
+		return VideoInfo{}, mp4Tracks{}, errVideoFPS
 	}
 
 	return VideoInfo{
@@ -503,7 +540,7 @@ func inspectMoov(moov []byte, mdatStart, mdatEnd, fileSize int64) (VideoInfo, er
 		Height:     video.height,
 		FPSMilli:   fpsMilli,
 		HasAudio:   audio != nil,
-	}, nil
+	}, mp4Tracks{video: video, audio: audio}, nil
 }
 
 // withinVideoBox は縦横が 1280×720（縦向きなら 720×1280）に収まるかを返す。
@@ -620,7 +657,7 @@ func inspectTrak(trak []byte, mdatStart, mdatEnd int64) (*trackInfo, error) {
 		return nil, errVideoBroken
 	}
 	t.sampleCount = len(sizes)
-	t.spans, err = checkSampleLayout(stbl, sizes, mdatStart, mdatEnd)
+	t.samples, err = checkSampleLayout(stbl, sizes, mdatStart, mdatEnd)
 	if err != nil {
 		return nil, err
 	}
@@ -658,6 +695,17 @@ func (t *trackInfo) inspectSampleEntry(stsd []byte) error {
 			if typ != "mp4a" {
 				return errVideoAudioCodec
 			}
+			// AudioSampleEntry: SampleEntry(8) + reserved(8) + channelcount(2)。
+			// reserved の先頭2バイトは QuickTime の版。版2はチャンネル数が別の欄にあり、
+			// 端末の書き出し（版0）では使わないので断る。
+			r := &reader{b: entry}
+			r.skip(8)
+			version := r.u16()
+			r.skip(6)
+			t.channels = int(r.u16())
+			if r.err != nil || version > 1 {
+				return errVideoBroken
+			}
 			return inspectMP4A(entry)
 		}
 	}
@@ -683,42 +731,50 @@ func (t *trackInfo) inspectAVC(entry []byte) error {
 	if err != nil {
 		return err
 	}
-	return checkAVCC(avcC)
+	t.nalLengthSize, t.ppsIDs, err = checkAVCC(avcC)
+	return err
 }
 
 // checkAVCC は H.264 の設定（SPS と PPS）が読める形になっているかを見る。
 // 設定が欠けた H.264 はどのブラウザーでも再生できない。
-func checkAVCC(p []byte) error {
+func checkAVCC(p []byte) (nalLengthSize int, ppsIDs map[uint32]bool, err error) {
 	r := &reader{b: p}
 	if r.u8() != 1 {
-		return errVideoBroken
+		return 0, nil, errVideoBroken
 	}
 	r.skip(3) // profile, compatibility, level
-	if r.u8()&0x03 == 2 {
+	nalLengthSize = int(r.u8()&0x03) + 1
+	if nalLengthSize == 3 {
 		// NAL の長さ欄が3バイト、は規格に無い。
-		return errVideoBroken
+		return 0, nil, errVideoBroken
 	}
 	numSPS := int(r.u8() & 0x1f)
 	if numSPS == 0 {
-		return errVideoBroken
+		return 0, nil, errVideoBroken
 	}
 	for range numSPS {
 		nal := r.bytes(int(r.u16()))
 		if r.err != nil || len(nal) == 0 || nal[0]&0x1f != 7 {
-			return errVideoBroken
+			return 0, nil, errVideoBroken
 		}
 	}
 	numPPS := int(r.u8())
 	if numPPS == 0 {
-		return errVideoBroken
+		return 0, nil, errVideoBroken
 	}
+	ppsIDs = map[uint32]bool{}
 	for range numPPS {
 		nal := r.bytes(int(r.u16()))
 		if r.err != nil || len(nal) == 0 || nal[0]&0x1f != 8 {
-			return errVideoBroken
+			return 0, nil, errVideoBroken
 		}
+		id, ok := ppsID(nal)
+		if !ok {
+			return 0, nil, errVideoBroken
+		}
+		ppsIDs[id] = true
 	}
-	return nil
+	return nalLengthSize, ppsIDs, nil
 }
 
 // audioSampleEntryLen は AudioSampleEntry（version 0）の固定部分。
@@ -865,7 +921,7 @@ func readStsz(stbl map[string][][]byte) ([]uint32, error) {
 }
 
 // checkSampleLayout は、全サンプルが mdat の中身の範囲を指していることと、
-// チャンクの表がサンプル数とちょうど噛み合うことを確かめる。
+// チャンクの表がサンプル数とちょうど噛み合うことを確かめ、サンプルごとの範囲を表の順に返す。
 //
 // 表の途中で範囲外を指すファイルは、再生側が範囲外を読もうとして止まる（壊れた
 // ファイルの典型）。表どうしが噛み合わない場合も同じ。
@@ -903,7 +959,7 @@ func checkSampleLayout(stbl map[string][][]byte, sizes []uint32, mdatStart, mdat
 		return nil, errVideoBroken
 	}
 
-	spans := make([]span, 0, len(offsets))
+	spans := make([]span, 0, len(sizes))
 	sample := 0
 	ri := 0
 	for chunk := range offsets {
@@ -915,7 +971,6 @@ func checkSampleLayout(stbl map[string][][]byte, sizes []uint32, mdatStart, mdat
 			break
 		}
 		pos := int64(offsets[chunk])
-		chunkStart := pos
 		for range runs[ri].perChunk {
 			if sample >= len(sizes) {
 				return nil, errVideoBroken
@@ -924,10 +979,10 @@ func checkSampleLayout(stbl map[string][][]byte, sizes []uint32, mdatStart, mdat
 			if pos < mdatStart || end > mdatEnd {
 				return nil, errVideoBroken
 			}
+			spans = append(spans, span{pos, end})
 			pos = end
 			sample++
 		}
-		spans = append(spans, span{chunkStart, pos})
 	}
 	if sample != len(sizes) {
 		return nil, errVideoBroken

@@ -2,8 +2,10 @@ package audit
 
 import (
 	"context"
+	"time"
 
 	"github.com/Cityboypenguin/SPACE-server/internal/auth"
+	"github.com/Cityboypenguin/SPACE-server/internal/clientip"
 	"github.com/Cityboypenguin/SPACE-server/internal/logger"
 	"github.com/rs/zerolog"
 )
@@ -88,4 +90,19 @@ func LogStampSaved(ctx context.Context, id string, version int64, before, after 
 
 func LogStampsReordered(ctx context.Context, reaction bool, ids []string) {
 	WithActor(logger.Log.Info().Str("event", "chat_stamps_reordered").Bool("reaction", reaction).Strs("ids", ids), ctx).Send()
+}
+
+// LogVideoPlaybackIssued records that someone was given a playback URL for a video.
+//
+// 再生用URLは署名だけで読めるので、抜き出して外へ流されたときに「誰が、いつ、どこから
+// 取ったか」を後から絞り込めるよう、発行のたびに残す（集計の video_daily_stats は
+// 日ごとの合計しか持たない）。parentKind は "post" / "message" / "report"。
+func LogVideoPlaybackIssued(ctx context.Context, mediaID int64, parentKind string, parentID int64, expiresAt time.Time) {
+	WithActor(logger.Log.Info().
+		Str("event", "video_playback_issued").
+		Int64("media_id", mediaID).
+		Str("parent_kind", parentKind).
+		Int64("parent_id", parentID).
+		Str("ip", clientip.FromContext(ctx)).
+		Time("url_expires_at", expiresAt), ctx).Send()
 }

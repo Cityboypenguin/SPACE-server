@@ -1,8 +1,14 @@
 package upload
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
 	"strings"
 	"sync"
 	"testing"
@@ -36,6 +42,8 @@ type fakeStore struct {
 	// copiedTypes は CopyObject に渡された Content-Type。確かめた種別が
 	// 写し先へ渡っていることを見るために要る。
 	copiedTypes map[string]string
+	// puts は PutObject で置いた中身（整えた画像）。
+	puts map[string][]byte
 }
 
 type copiedObject struct {
@@ -110,16 +118,11 @@ func (f *fakeStore) ObjectHead(_ context.Context, key string, limit int64) ([]by
 }
 
 // sampleBytesFor は、その種別として正しく判定される最小の中身を返す。
+// 画像は受け入れで全体を読んで整える（image_sanitize.go）ので、本物の小さな画像にしてある。
 func sampleBytesFor(contentType string) []byte {
 	switch contentType {
-	case "image/png":
-		return []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 24))
-	case "image/jpeg":
-		return []byte("\xff\xd8\xff" + strings.Repeat("\x00", 24))
-	case "image/gif":
-		return []byte("GIF89a" + strings.Repeat("\x00", 24))
-	case "image/webp":
-		return []byte("RIFF\x00\x00\x00\x00WEBPVP8 " + strings.Repeat("\x00", 16))
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return tinyImage(contentType)
 	case "image/svg+xml":
 		return []byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>`)
 	case "text/markdown":
@@ -128,6 +131,27 @@ func sampleBytesFor(contentType string) []byte {
 		// 判定できない種別。許可リストの段で落ちるので、ここへは来ない。
 		return []byte(strings.Repeat("\x00", 32))
 	}
+}
+
+// tinyWebP は 1×1 の可逆 WebP（VP8L）。標準ライブラリに WebP の書き出しが無いので手で持つ。
+var tinyWebP = []byte("RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00")
+
+// tinyImage は 2×2 の画像を、その種別で書き出したものを返す。
+func tinyImage(contentType string) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(1, 1, color.RGBA{R: 200, A: 255})
+	var buf bytes.Buffer
+	switch contentType {
+	case "image/png":
+		_ = png.Encode(&buf, img)
+	case "image/jpeg":
+		_ = jpeg.Encode(&buf, img, nil)
+	case "image/gif":
+		_ = gif.Encode(&buf, img, nil)
+	case "image/webp":
+		return bytes.Clone(tinyWebP)
+	}
+	return buf.Bytes()
 }
 
 func (f *fakeStore) DeleteObject(_ context.Context, key string) error {
@@ -150,7 +174,7 @@ func mediaKey(t *testing.T) string {
 
 // 検査に通る画像1枚ぶんの実寸。
 func okImage() repository.ObjectInfo {
-	return repository.ObjectInfo{Size: 1024, ContentType: "image/png", ETag: "etag-1"}
+	return repository.ObjectInfo{Size: int64(len(tinyImage("image/png"))), ContentType: "image/png", ETag: "etag-1"}
 }
 
 // TestVerify_RejectsOversizedObjects は項目5の本体。
@@ -672,5 +696,43 @@ func TestAccept_PassesTheVerifiedContentTypeToTheCopy(t *testing.T) {
 	}
 	if got := store.copiedTypes[final]; got != "image/png" {
 		t.Fatalf("写し先に渡った種別 = %q, want %q", got, "image/png")
+	}
+}
+
+// PutObject は整えた画像を置く口（image_sanitize.go を通したとき）。
+func (f *fakeStore) PutObject(_ context.Context, key, contentType string, body []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.puts == nil {
+		f.puts = map[string][]byte{}
+	}
+	f.puts[key] = bytes.Clone(body)
+	f.writes[key]++
+	f.objects[key] = repository.ObjectInfo{Size: int64(len(body)), ContentType: contentType, ETag: "put"}
+	return nil
+}
+
+// 作り直した動画のキーは、受け入れ済みの動画のキーからだけ作れ、同じ所有者の下の新しい名前になる。
+func TestReencodedVideoKeyFor(t *testing.T) {
+	const accepted = "videos/42/0b1c2d3e-4f50-4617-8899-aabbccddeeff.mp4"
+	got, err := ReencodedVideoKeyFor(accepted)
+	if err != nil {
+		t.Fatalf("ReencodedVideoKeyFor: %v", err)
+	}
+	if got == accepted || !strings.HasPrefix(got, "videos/42/") || !strings.HasSuffix(got, ".mp4") {
+		t.Fatalf("key = %q", got)
+	}
+	if err := CheckKey(got, Video, "42"); err != nil {
+		t.Errorf("new key is not a valid video key: %v", err)
+	}
+	for _, bad := range []string{
+		"staging/videos/42/0b1c2d3e-4f50-4617-8899-aabbccddeeff.mp4", // 受け入れ前
+		"video-thumbnails/42/0b1c2d3e-4f50-4617-8899-aabbccddeeff.jpg",
+		"media/42/0b1c2d3e-4f50-4617-8899-aabbccddeeff.png",
+		"videos/42/../x.mp4",
+	} {
+		if _, err := ReencodedVideoKeyFor(bad); err == nil {
+			t.Errorf("%q: want an error", bad)
+		}
 	}
 }

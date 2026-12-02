@@ -17,7 +17,7 @@ func ctxAs(userID int64) context.Context {
 
 const testOwner = int64(42)
 
-var okInfo = repository.ObjectInfo{Size: 10, ContentType: "image/png", ETag: "etag-1"}
+var okInfo = repository.ObjectInfo{Size: int64(len(tinyImage("image/png"))), ContentType: "image/png", ETag: "etag-1"}
 
 // stagedIn は種別ぶんの staging キーを1つ用意し、その置き場に実体を置く。
 func stagedIn(t *testing.T, kind Kind) (string, *fakeStore) {

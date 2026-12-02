@@ -145,7 +145,7 @@ func TestAccept_RefusesVideoKind(t *testing.T) {
 func TestAcceptor_RoutesVideosToTheVideoStore(t *testing.T) {
 	public := newFakeStore(okImage())
 	key, _ := VideoThumbnail.NewStagingKey("42", "image/jpeg")
-	video := newFakeStore(repository.ObjectInfo{Size: 100, ContentType: "image/jpeg", ETag: "e"}, key)
+	video := newFakeStore(repository.ObjectInfo{Size: int64(len(tinyImage("image/jpeg"))), ContentType: "image/jpeg", ETag: "e"}, key)
 	a := NewAcceptor(public, nil, video)
 	ctx := ctxAs(42)
 	final, err := a.Accept(ctx, "video-thumbnails", key)

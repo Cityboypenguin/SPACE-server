@@ -1,16 +1,21 @@
 package video
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Cityboypenguin/SPACE-server/internal/apperr"
 	"github.com/Cityboypenguin/SPACE-server/internal/auth"
+	"github.com/Cityboypenguin/SPACE-server/internal/clientip"
+	"github.com/Cityboypenguin/SPACE-server/internal/logger"
 	"github.com/Cityboypenguin/SPACE-server/model"
 	"github.com/Cityboypenguin/SPACE-server/repository"
+	"github.com/rs/zerolog"
 )
 
 // --- 偽物 --------------------------------------------------------------------
@@ -55,7 +60,25 @@ type fakeVideos struct {
 	retentionToPurge  []repository.ReportedVideoRetention
 	retentionFailures map[int64]string
 	messageVideos     map[int64]*model.Video
+
+	locks   []string // LockVideoQuota の呼び出し（"user:<id>" / "global"）
+	created []*model.Video
 }
+
+func (f *fakeVideos) LockVideoQuota(_ context.Context, userID int64, global bool) error {
+	if global {
+		f.locks = append(f.locks, "global")
+	}
+	f.locks = append(f.locks, fmt.Sprintf("user:%d", userID))
+	return nil
+}
+func (f *fakeVideos) CreateVideo(_ context.Context, v *model.Video) error {
+	v.MediaID = int64(100 + len(f.created))
+	f.created = append(f.created, v)
+	return nil
+}
+func (f *fakeVideos) AttachVideoToPost(context.Context, int64, int64) error    { return nil }
+func (f *fakeVideos) AttachVideoToMessage(context.Context, int64, int64) error { return nil }
 
 func (f *fakeVideos) ListRetentionsToPurge(context.Context, time.Time, int) ([]repository.ReportedVideoRetention, error) {
 	return f.retentionToPurge, nil
@@ -172,7 +195,7 @@ func newHarness() *harness {
 }
 
 func (h *harness) addVideo(id int64, createdAt time.Time) *model.Video {
-	v := &model.Video{MediaID: id, UploaderUserID: 1, StorageKey: "videos/1/v.mp4", ThumbnailKey: "video-thumbnails/1/v.jpg", SizeBytes: 1000, CreatedAt: createdAt}
+	v := &model.Video{MediaID: id, UploaderUserID: 1, StorageKey: "videos/1/v.mp4", ThumbnailKey: "video-thumbnails/1/v.jpg", SizeBytes: 1000, CreatedAt: createdAt, Processing: model.VideoReady}
 	h.videos.byID[id] = v
 	h.videos.parents[id] = &model.VideoParent{Kind: model.VideoParentPost, ID: 10}
 	return v
@@ -223,7 +246,7 @@ func TestMaxRetentionDays(t *testing.T) {
 func TestVideoStatus(t *testing.T) {
 	retention := 90 * day
 	created := testNow.Add(-90 * day)
-	v := &model.Video{CreatedAt: created}
+	v := &model.Video{CreatedAt: created, Processing: model.VideoReady}
 	if s := v.Status(testNow.Add(-time.Second), retention); s != model.VideoAvailable {
 		t.Errorf("1 second before expiry: %s", s)
 	}
@@ -461,5 +484,74 @@ func TestRetentionChange_RejectsBeyondBackstopAndNonAdmins(t *testing.T) {
 	}
 	if _, err := h.svc.UpdateLimits(adminCtx(), Limits{PurgeGraceDays: 25, PurgeBatchSize: 10}); apperr.CodeOf(err) != apperr.CodeInvalidInput {
 		t.Fatalf("grace pushing past backstop: err = %v", err)
+	}
+}
+
+// --- 保存（上限の数え直し） ---------------------------------------------------
+
+// 同時に送られた2本目は、保存の時点で行ロックを取って数え直すので、1日の上限を超えない。
+func TestSaveForPost_RechecksDailyLimitUnderLock(t *testing.T) {
+	h := newHarness()
+	h.settings.values[SettingDailyUploadLimit] = "1"
+	// Accept のときは0本だったが、保存の時点では先に送った1本が保存済み。
+	h.videos.userUsage = repository.VideoUsage{Count: 1, Bytes: 1000}
+	v := &model.Video{UploaderUserID: 1, SizeBytes: 500}
+	err := h.svc.SaveForPost(userCtx(), 10, v)
+	if err == nil {
+		t.Fatal("the second concurrent video was saved over the daily limit")
+	}
+	if len(h.videos.created) != 0 {
+		t.Error("video row was created")
+	}
+	if len(h.videos.locks) != 1 || h.videos.locks[0] != "user:1" {
+		t.Errorf("locks = %v, want the uploader's row locked before counting", h.videos.locks)
+	}
+}
+
+// 全体の容量の上限があるときは、全員の保存を1本ずつにする（設定行を先にロック）。
+func TestSaveForMessage_LocksGlobalRowWhenTotalLimitIsSet(t *testing.T) {
+	h := newHarness()
+	h.settings.values[SettingTotalBytesLimit] = "10000"
+	h.videos.stored = repository.VideoUsage{Count: 3, Bytes: 9000}
+	if err := h.svc.SaveForMessage(userCtx(), 20, &model.Video{UploaderUserID: 1, SizeBytes: 500}); err != nil {
+		t.Fatalf("within the limit: %v", err)
+	}
+	if want := []string{"global", "user:1"}; fmt.Sprint(h.videos.locks) != fmt.Sprint(want) {
+		t.Errorf("locks = %v, want %v", h.videos.locks, want)
+	}
+	if err := h.svc.SaveForMessage(userCtx(), 21, &model.Video{UploaderUserID: 1, SizeBytes: 1500}); err == nil {
+		t.Error("saved over the total limit")
+	}
+}
+
+// 上限が無い（0 = 無制限）ときはロックを取らない（無駄に直列にしない）。
+func TestSaveForPost_NoLockWithoutLimits(t *testing.T) {
+	h := newHarness()
+	if err := h.svc.SaveForPost(userCtx(), 10, &model.Video{UploaderUserID: 1, SizeBytes: 500}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.videos.locks) != 0 || len(h.videos.created) != 1 {
+		t.Errorf("locks = %v, created = %d", h.videos.locks, len(h.videos.created))
+	}
+}
+
+// 再生用URLを出したら、誰が・どの動画を・どこから取ったかを監査ログに残す。
+func TestRequestPlayback_WritesAuditLog(t *testing.T) {
+	var buf bytes.Buffer
+	prev := logger.Log
+	logger.Log = zerolog.New(&buf)
+	defer func() { logger.Log = prev }()
+
+	h := newHarness()
+	h.addVideo(1, testNow.Add(-time.Hour))
+	ctx := clientip.WithIP(userCtx(), "203.0.113.7")
+	if _, err := h.svc.RequestPlayback(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	line := buf.String()
+	for _, want := range []string{`"event":"video_playback_issued"`, `"media_id":1`, `"actor_id":1`, `"parent_kind":"post"`, `"ip":"203.0.113.7"`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("audit log lacks %s: %s", want, line)
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Cityboypenguin/SPACE-server/internal/apperr"
+	"github.com/Cityboypenguin/SPACE-server/internal/audit"
 	"github.com/Cityboypenguin/SPACE-server/internal/authz"
 	"github.com/Cityboypenguin/SPACE-server/internal/logger"
 	"github.com/Cityboypenguin/SPACE-server/model"
@@ -40,7 +41,10 @@ type Deps struct {
 	// BackstopDays は Azure のライフサイクル管理が動画を消す日数（安全網）。
 	// 0 なら安全網を置いていない（ローカル環境など）。
 	BackstopDays int
-	Now          func() time.Time
+	// Enqueue は保存が確定した動画をサーバーでの作り直しに回す（Processor.Enqueue）。
+	// nil なら回さない（見回りが拾う）。
+	Enqueue func(mediaID int64)
+	Now     func() time.Time
 }
 
 // Service は動画の扱いの入口。cmd/server で1つ作って配る。
@@ -210,7 +214,7 @@ func (s *Service) Accept(ctx context.Context, uploads *uploadusecase.Session, in
 
 // SaveForPost は受け入れた動画を投稿に付けて保存する。投稿の保存と同じトランザクションで呼ぶ。
 func (s *Service) SaveForPost(ctx context.Context, postID int64, v *model.Video) error {
-	if err := s.d.Videos.CreateVideo(ctx, v); err != nil {
+	if err := s.create(ctx, v); err != nil {
 		return err
 	}
 	return s.d.Videos.AttachVideoToPost(ctx, postID, v.MediaID)
@@ -218,15 +222,44 @@ func (s *Service) SaveForPost(ctx context.Context, postID int64, v *model.Video)
 
 // SaveForMessage は受け入れた動画をメッセージに付けて保存する。
 func (s *Service) SaveForMessage(ctx context.Context, messageID int64, v *model.Video) error {
-	if err := s.d.Videos.CreateVideo(ctx, v); err != nil {
+	if err := s.create(ctx, v); err != nil {
 		return err
 	}
 	return s.d.Videos.AttachVideoToMessage(ctx, messageID, v.MediaID)
 }
 
+// create は上限をもう一度確かめてから動画の行を作る。
+//
+// Accept でも確かめているが、そこから保存までの間に同じ利用者の別の投稿が保存されると、
+// 2本とも「まだ上限内」と見て通ってしまう（同時に送れば1日の上限をすり抜けられる）。
+// ここでは保存と同じトランザクションの中で行ロックを取ってから数え直すので、
+// 同じ利用者の保存は1本ずつ進み、後の方は先の方を数えに入れる。
+func (s *Service) create(ctx context.Context, v *model.Video) error {
+	p, err := s.Policy(ctx)
+	if err != nil {
+		return disabledErr(err)
+	}
+	daily := p.DailyUploadLimit > 0 || p.DailyBytesLimit > 0
+	if daily || p.TotalBytesLimit > 0 {
+		if err := s.d.Videos.LockVideoQuota(ctx, v.UploaderUserID, p.TotalBytesLimit > 0); err != nil {
+			return err
+		}
+		if err := s.checkQuota(ctx, p, v.UploaderUserID, v.SizeBytes); err != nil {
+			return err
+		}
+	}
+	return s.d.Videos.CreateVideo(ctx, v)
+}
+
 // RecordSaved は保存が確定した動画を集計に足す。トランザクションの外（確定後）で呼ぶ。
+//
+// 作り直し（process.go）にも回す。保存のトランザクションが確定する前に回すと、
+// 作り直しの側から行が見えない。
 func (s *Service) RecordSaved(ctx context.Context, v *model.Video) {
 	s.addStats(ctx, repository.VideoDailyStats{Uploads: 1, UploadBytes: v.SizeBytes})
+	if s.d.Enqueue != nil && v.MediaID != 0 {
+		s.d.Enqueue(v.MediaID)
+	}
 }
 
 // RemoveFromPost は投稿者が編集で外した動画を見えなくする（実体は日次の処理で消す）。
@@ -307,7 +340,11 @@ func (s *Service) ViewOf(ctx context.Context, v *model.Video) (View, error) {
 		RetentionDays: p.RetentionDays,
 	}
 	admin := isAdmin(ctx)
-	if view.Status != model.VideoAvailable && !(admin && v.PurgedAt == nil) {
+	// 処理中の間もサムネイルは見せる（サムネイルは受け入れで整えた画像で、作り直しの
+	// 対象は動画のファイルだけ）。何が投稿されたかが分かるようにするため。
+	showThumb := view.Status == model.VideoAvailable || view.Status == model.VideoProcessing ||
+		(admin && v.PurgedAt == nil)
+	if !showThumb {
 		return view, nil
 	}
 	expiry := now.Add(thumbnailURLTTL).Truncate(thumbnailURLWindow).Add(thumbnailURLWindow)
@@ -364,6 +401,10 @@ func (s *Service) RequestPlayback(ctx context.Context, mediaID int64) (Playback,
 		if v.PurgedAt != nil {
 			return Playback{}, apperr.NotFound("動画のファイルは既に削除されています")
 		}
+		// 作り直す前のファイルは管理者にも配らない。
+		if !v.Playable() {
+			return Playback{}, processingErr(v)
+		}
 	} else {
 		allowed, err := s.canView(ctx, *parent)
 		if err != nil {
@@ -378,6 +419,12 @@ func (s *Service) RequestPlayback(ctx context.Context, mediaID int64) (Playback,
 			return Playback{}, apperr.NotFound(fmt.Sprintf("動画の保存期間（%d日間）が終了しました。", p.RetentionDays))
 		case model.VideoRemoved:
 			return Playback{}, apperr.NotFound("この動画は削除されました")
+		case model.VideoProcessing, model.VideoProcessingFailed:
+			return Playback{}, processingErr(v)
+		}
+		if !v.Playable() {
+			// Status が AVAILABLE を返すのは作り直し済みのときだけだが、念のため重ねて見る。
+			return Playback{}, processingErr(v)
 		}
 		if exp := v.ExpiresAt(p.Retention()); exp.Before(expiry) {
 			expiry = exp
@@ -389,7 +436,17 @@ func (s *Service) RequestPlayback(ctx context.Context, mediaID int64) (Playback,
 		return Playback{}, fmt.Errorf("failed to issue a playback URL: %w", err)
 	}
 	s.addStats(ctx, repository.VideoDailyStats{PlaybackRequests: 1, PlaybackBytes: v.SizeBytes})
+	// 誰がURLを取ったかを残す（外へ流されたときに絞り込むため）。
+	audit.LogVideoPlaybackIssued(ctx, v.MediaID, string(parent.Kind), parent.ID, expiry)
 	return Playback{URL: url, ExpiresAt: expiry}, nil
+}
+
+// processingErr は作り直しが済んでいない動画を再生しようとしたときのエラー。
+func processingErr(v *model.Video) error {
+	if v.Processing == model.VideoFailed {
+		return apperr.NotFound("この動画は処理できなかったため再生できません")
+	}
+	return apperr.NotFound("動画を処理しています。しばらくしてから再生してください")
 }
 
 func (s *Service) canView(ctx context.Context, parent model.VideoParent) (bool, error) {

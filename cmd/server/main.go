@@ -23,6 +23,7 @@ import (
 	"github.com/Cityboypenguin/SPACE-server/graph"
 	azurerepo "github.com/Cityboypenguin/SPACE-server/infra/azure"
 	infracache "github.com/Cityboypenguin/SPACE-server/infra/cache"
+	infraffmpeg "github.com/Cityboypenguin/SPACE-server/infra/ffmpeg"
 	miniorepo "github.com/Cityboypenguin/SPACE-server/infra/minio"
 	"github.com/Cityboypenguin/SPACE-server/infra/mysql"
 	infraredis "github.com/Cityboypenguin/SPACE-server/infra/redis"
@@ -115,6 +116,10 @@ const videoPurgeHourJST = 4
 const (
 	videoUploadURLLimit  = 20
 	videoUploadURLWindow = time.Hour
+	// imageUploadURLLimit は画像の署名付きURLの1人1時間の上限。投稿1件に画像4枚、
+	// 動画のサムネイル、アバターの付け直しなどを重ねても普通の使い方では届かない値。
+	imageUploadURLLimit  = 120
+	imageUploadURLWindow = time.Hour
 )
 
 func main() {
@@ -241,6 +246,8 @@ func main() {
 	// videoStore は同じものを、期限付きの再生用URLを出す口として持つ。
 	var videoStorageRepository repository.StorageRepository
 	var videoStore videousecase.Store
+	// videoFiles は同じものを、サーバーでの作り直し（読み込み・書き込み）の口として持つ。
+	var videoFiles videousecase.ProcessStore
 	if os.Getenv("STORAGE_PROVIDER") == "azure" {
 		storage, storageErr := azurerepo.New(context.Background())
 		err = storageErr
@@ -251,7 +258,7 @@ func main() {
 		privateStorageRepository = storage
 		messageStorageRepository = storage.ForContainer(messageMediaContainer(), true)
 		videos := storage.ForContainer(videoContainer(), true)
-		videoStorageRepository, videoStore = videos, videos
+		videoStorageRepository, videoStore, videoFiles = videos, videos, videos
 	} else {
 		storage, storageErr := miniorepo.New()
 		err = storageErr
@@ -262,7 +269,7 @@ func main() {
 		privateStorageRepository = storage
 		messageStorageRepository = storage.ForBucket(messageMediaContainer(), true)
 		videos := storage.ForBucket(videoContainer(), true)
-		videoStorageRepository, videoStore = videos, videos
+		videoStorageRepository, videoStore, videoFiles = videos, videos, videos
 	}
 	activityArchiveRepository := mysql.NewMySQLActivityArchiveRepository(database)
 	activityArchiver, err := activityarchive.New(activityArchiveRepository, privateStorageRepository, config.ActivityArchiveHMACKey(isProd))
@@ -297,8 +304,15 @@ func main() {
 	// 見てよいかに従う。メッセージの判定（chatAccessPolicy）は下で作るので、ここでは
 	// 後から入る変数を参照する。
 	var videoMessageAccess chatusecase.AccessPolicy
+	videoRepository := mysql.NewMySQLVideoRepository(database)
+	// サーバーでの作り直し（usecase/video/process.go）。保存した動画は作り直すまで再生できない。
+	videoProcessor := newVideoProcessor(isProd, videoRepository, videoFiles)
+	var enqueueVideo func(int64)
+	if videoProcessor != nil {
+		enqueueVideo = videoProcessor.Enqueue
+	}
 	videoService := videousecase.NewService(videousecase.Deps{
-		Videos:   mysql.NewMySQLVideoRepository(database),
+		Videos:   videoRepository,
 		Settings: mysql.NewMySQLSystemSettingRepository(database),
 		Store:    videoStore,
 		CanViewPost: func(ctx context.Context, postID int64) (bool, error) {
@@ -322,6 +336,7 @@ func main() {
 		},
 		UploadRate:   infraredis.NewVideoUploadLimiter(redisClient, videoUploadURLLimit, videoUploadURLWindow),
 		BackstopDays: videoLifecycleBackstopDays(),
+		Enqueue:      enqueueVideo,
 	})
 
 	// 退会（本人・管理者・猶予切れ）。添付の実体の後片付けは受け入れと同じ置き場で行う。
@@ -723,6 +738,7 @@ func main() {
 		MessageStorageRepository: messageStorageRepository,
 		VideoStorageRepository:   videoStorageRepository,
 		VideoService:             videoService,
+		ImageUploadRate:          infraredis.NewImageUploadLimiter(redisClient, imageUploadURLLimit, imageUploadURLWindow),
 		MaintenanceRepository:    maintenanceRepository,
 		MaintenanceFlag:          maintenanceFlag,
 
@@ -1152,6 +1168,13 @@ func main() {
 			DoneMessage: "purged the removed course chat images past their retention",
 		}).Run(accountPurgeCtx)
 	}()
+	videoProcessDone := make(chan struct{})
+	go func() {
+		defer close(videoProcessDone)
+		if videoProcessor != nil {
+			videoProcessor.Run(accountPurgeCtx)
+		}
+	}()
 	go func() {
 		defer close(videoPurgeDone)
 		(&dailyjob.Runner{
@@ -1191,6 +1214,11 @@ func main() {
 	case <-removedImagePurgeDone:
 	case <-shutdownCtx.Done():
 		logger.Log.Error().Err(shutdownCtx.Err()).Msg("removed image purge did not stop before shutdown")
+	}
+	select {
+	case <-videoProcessDone:
+	case <-shutdownCtx.Done():
+		logger.Log.Error().Err(shutdownCtx.Err()).Msg("video processing did not stop before shutdown")
 	}
 	select {
 	case <-videoPurgeDone:
@@ -1287,6 +1315,47 @@ func videoContainer() string {
 // videoLifecycleBackstopDays は Azure のライフサイクル管理が動画を消す日数
 // （VIDEO_LIFECYCLE_BACKSTOP_DAYS）。Azure 側の規則と同じ値を入れる。
 // 未設定なら 0（安全網なし）で、保存期間の上限を設けない。
+// newVideoProcessor はサーバーでの作り直しを用意する。
+//
+// ffmpeg が無い（または H.264/AAC で書き出せない）と、保存した動画がいつまでも
+// 「処理中」のまま再生できない。本番ではそれに気付けるよう起動を止める。開発環境では
+// 動画の再生以外を触れるよう、ログに残して作り直し無しで起動する。
+//
+// 同時に作り直す本数（VIDEO_TRANSCODE_WORKERS、既定 1）と、1本に使うスレッド数
+// （VIDEO_TRANSCODE_THREADS、既定 2）は VM の CPU の数に合わせて変える。既定は2コアの VM
+// を想定し、API の応答に CPU を残す。
+func newVideoProcessor(isProd bool, videos repository.VideoRepository, files videousecase.ProcessStore) *videousecase.Processor {
+	transcoder, err := infraffmpeg.New(positiveIntEnv("VIDEO_TRANSCODE_THREADS", 2))
+	if err != nil {
+		if isProd {
+			logger.Log.Fatal().Err(err).Msg("ffmpeg is required to re-encode uploaded videos")
+		}
+		logger.Log.Error().Err(err).Msg("ffmpeg is not available; uploaded videos will stay processing and cannot be played")
+		return nil
+	}
+	return videousecase.NewProcessor(videousecase.ProcessorDeps{
+		Videos:     videos,
+		Store:      files,
+		Transcoder: transcoder,
+		NewKey:     upload.ReencodedVideoKeyFor,
+		MaxBytes:   upload.VideoMaxBytes,
+		Workers:    positiveIntEnv("VIDEO_TRANSCODE_WORKERS", 1),
+	})
+}
+
+// positiveIntEnv は正の整数の環境変数を読む。空なら def。
+func positiveIntEnv(name string, def int) int {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		logger.Log.Fatal().Str("value", raw).Msgf("%s must be a positive integer", name)
+	}
+	return n
+}
+
 func videoLifecycleBackstopDays() int {
 	raw := strings.TrimSpace(os.Getenv("VIDEO_LIFECYCLE_BACKSTOP_DAYS"))
 	if raw == "" {

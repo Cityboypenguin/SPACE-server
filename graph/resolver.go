@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"context"
 	"github.com/Cityboypenguin/SPACE-server/usecase/chatstamp"
 	videousecase "github.com/Cityboypenguin/SPACE-server/usecase/video"
 	"sync/atomic"
@@ -70,6 +71,11 @@ const CourseImportStatusTopic = "course_import:status"
 // 逆に、1つのパッケージのユースケースが並んでいるだけの塊（administrator、
 // favorite、block、terms など）は空行で区切ってあるだけにしてある。構造体に
 // しても増えるのは名前だけで、探しにくくなるぶん損になる。
+// UploadRateLimiter は利用者ごとの発行回数の制限（infra/redis.UploadURLLimiter）。
+type UploadRateLimiter interface {
+	Allow(ctx context.Context, userID int64) (bool, error)
+}
+
 type Resolver struct {
 	CommunityInvitations *communityusecase.InvitationService
 
@@ -86,8 +92,11 @@ type Resolver struct {
 	// URL は VideoService が保存期間に合わせた期限で作る。
 	VideoStorageRepository repository.StorageRepository
 	VideoService           *videousecase.Service
-	MaintenanceRepository  repository.MaintenanceRepository
-	MaintenanceFlag        *atomic.Bool
+	// ImageUploadRate は画像の署名付きアップロードURLの発行回数の制限。nil なら制限しない。
+	// 動画本体の URL は VideoService が別に数える。
+	ImageUploadRate       UploadRateLimiter
+	MaintenanceRepository repository.MaintenanceRepository
+	MaintenanceFlag       *atomic.Bool
 
 	UserUseCases
 	PostUseCases

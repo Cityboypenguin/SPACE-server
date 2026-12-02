@@ -38,6 +38,7 @@
 package upload
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -126,6 +127,16 @@ var VideoThumbnail = Kind{Prefix: "video-thumbnails", MaxBytes: 512 * 1024, Exts
 var ChatStamp = Kind{Prefix: "chat-stamps", MaxBytes: maxStampSourceBytes, Exts: map[string]string{"image/png": ".png", "image/svg+xml": ".svg"}, Label: "スタンプ画像", Owned: true}
 
 var kinds = []Kind{Avatar, Media, MessageMedia, CommunityIcon, TermsDocument, ChatStamp, Video, VideoThumbnail}
+
+// isImage は受け入れ時に image_sanitize.go を通す種別か（利用者が上げる画像）。
+// スタンプは別に正規化するので含めない。規約ドキュメントは画像ではない。
+func (k Kind) isImage() bool {
+	switch k.Prefix {
+	case Avatar.Prefix, Media.Prefix, MessageMedia.Prefix, CommunityIcon.Prefix, VideoThumbnail.Prefix:
+		return true
+	}
+	return false
+}
 
 // StagingPrefix は署名付きURLが書き込める唯一の場所。
 //
@@ -303,6 +314,19 @@ func acceptedKeyFor(stagingKey string) (string, error) {
 	return rest[:slash+1] + uuid.NewString() + rest[dot:], nil
 }
 
+// ReencodedVideoKeyFor は、サーバーで作り直した動画を置く新しいキーを作る。
+// 受け入れ済みの動画のキー（staging でないもの）だけを受け付け、同じ所有者の下に
+// 新しい名前で置く。元のファイルと同じキーに上書きしないのは、上書きの途中で
+// 失敗したときに、作り直す前のファイルと作り直したファイルの区別が付かなくなるため。
+func ReencodedVideoKeyFor(acceptedKey string) (string, error) {
+	parsed, err := parseKey(acceptedKey)
+	if err != nil || parsed.staging || parsed.kind.Prefix != Video.Prefix {
+		return "", errInvalidKey
+	}
+	slash := strings.LastIndex(acceptedKey, "/")
+	return acceptedKey[:slash+1] + uuid.NewString() + ".mp4", nil
+}
+
 // RemovedPrefix は管理者が利用者の目から外した添付の置き場。非公開の置き場にだけ作る。
 // どの種別にも当たらないので、署名付きURLの発行や受け入れの対象にならない。
 const RemovedPrefix = "removed"
@@ -454,6 +478,37 @@ func Accept(ctx context.Context, store ObjectStore, objectKey string, want Kind,
 		_ = store.DeleteObject(ctx, objectKey)
 		return finalKey, nil
 	}
+	// 画像は全体を読み、位置情報などのメタデータと、画像の終わりの後ろに付けられた
+	// データを取り除いてから置く（image_sanitize.go）。取り除くものが無ければ、
+	// 確かめたものをそのまま写す（下の CopyObject）。
+	if want.isImage() {
+		body, etag, err := store.ObjectHead(ctx, objectKey, want.MaxBytes+1)
+		if err != nil {
+			return "", fmt.Errorf("failed to read the uploaded image")
+		}
+		if etag != info.ETag || int64(len(body)) != info.Size {
+			return "", errNotUploaded
+		}
+		clean, err := sanitizeImage(info.ContentType, body)
+		if err != nil {
+			_ = store.DeleteObject(ctx, objectKey)
+			return "", err
+		}
+		if !bytes.Equal(clean, body) {
+			writer, ok := store.(interface {
+				PutObject(context.Context, string, string, []byte) error
+			})
+			if !ok {
+				// 取り除けないまま配らない。
+				return "", fmt.Errorf("image storage cannot store a cleaned image")
+			}
+			if err := writer.PutObject(ctx, finalKey, info.ContentType, clean); err != nil {
+				return "", fmt.Errorf("failed to store the uploaded image")
+			}
+			_ = store.DeleteObject(ctx, objectKey)
+			return finalKey, nil
+		}
+	}
 	if err := store.CopyObject(ctx, objectKey, finalKey, info.ETag, info.ContentType); err != nil {
 		if errors.Is(err, repository.ErrObjectChanged) {
 			// 測ってから写すまでの間に置き直された。検査していないものは公開しない。
@@ -603,9 +658,9 @@ func verifyObjectDetailed(ctx context.Context, store ObjectStore, objectKey stri
 		readLimit = kind.MaxBytes + 1
 	}
 	if kind.Prefix == Video.Prefix {
-		// 表（moov）を全部読むため、先頭を多めに読む（InspectMP4 参照）。
-		// ファイル全体は読まない。
-		readLimit = videoHeadLimit
+		// サンプルの中身まで確かめるため、ファイル全体（上限 25MB）を読む
+		// （InspectMP4Full・mp4_samples.go 参照）。大きさは上で上限内と確かめてある。
+		readLimit = kind.MaxBytes
 	}
 	head, headETag, err := store.ObjectHead(ctx, objectKey, readLimit)
 	if err != nil {
@@ -632,8 +687,12 @@ func verifyObjectDetailed(ctx context.Context, store ObjectStore, objectKey stri
 	}
 	if kind.Prefix == Video.Prefix {
 		// 動画は名乗りとの一致（ブラウザーと同じ判定）では足りない。H.264/AAC か、
-		// 長さ・解像度・fps が上限内か、表が壊れていないかまで見る。
-		probe, err := InspectMP4(head, info.Size)
+		// 長さ・解像度・fps が上限内か、表が壊れていないか、サンプルに映像・音声
+		// 以外のデータが入っていないかまで見る。
+		if int64(len(head)) != info.Size {
+			return repository.ObjectInfo{}, nil, fmt.Errorf("failed to verify the uploaded file")
+		}
+		probe, err := InspectMP4Full(head)
 		if err != nil {
 			_ = store.DeleteObject(ctx, objectKey)
 			return repository.ObjectInfo{}, nil, err

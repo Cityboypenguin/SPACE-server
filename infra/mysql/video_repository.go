@@ -23,7 +23,7 @@ func NewMySQLVideoRepository(db *sql.DB) repository.VideoRepository {
 // videoColumns は動画1本を組み立てる列。最後に「付いている先が削除済みか」を足して使う。
 const videoColumns = `m.id, m.uploader_user_id, m.storage_key, m.width, m.height, m.created_at,
 	va.thumbnail_key, va.size_bytes, va.duration_ms, va.fps_milli, va.has_audio,
-	va.removed_at, va.removed_reason, va.purged_at`
+	va.removed_at, va.removed_reason, va.purged_at, va.processing_state`
 
 // videoParentJoins は付いている先（投稿・メッセージ）を左結合する。
 // どちらか一方にしか付かないので、片方は NULL になる。
@@ -47,7 +47,7 @@ func scanVideo(row rowScanner, extra ...any) (*model.Video, error) {
 	)
 	dest := []any{&v.MediaID, &v.UploaderUserID, &v.StorageKey, &width, &height, &createdAt,
 		&v.ThumbnailKey, &v.SizeBytes, &v.DurationMs, &v.FPSMilli, &hasAudio,
-		&removedAt, &removedReason, &purgedAt}
+		&removedAt, &removedReason, &purgedAt, &v.Processing}
 	if err := row.Scan(append(dest, extra...)...); err != nil {
 		return nil, err
 	}
@@ -82,11 +82,94 @@ func (r *MySQLVideoRepository) CreateVideo(ctx context.Context, v *model.Video) 
 	if v.MediaID, err = result.LastInsertId(); err != nil {
 		return err
 	}
+	// 状態を指定しなければ作り直す前から始める（列の既定値 ready は、列を足す前からある
+	// 動画のためのもの。新しい動画が作り直しを飛ばして配られないよう、ここで明示する）。
+	if v.Processing == "" {
+		v.Processing = model.VideoPending
+	}
 	_, err = db.ExecContext(ctx, `
-		INSERT INTO video_assets (media_id, thumbnail_key, size_bytes, duration_ms, fps_milli, has_audio)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		v.MediaID, v.ThumbnailKey, v.SizeBytes, v.DurationMs, v.FPSMilli, v.HasAudio)
+		INSERT INTO video_assets (media_id, thumbnail_key, size_bytes, duration_ms, fps_milli, has_audio, processing_state)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		v.MediaID, v.ThumbnailKey, v.SizeBytes, v.DurationMs, v.FPSMilli, v.HasAudio, string(v.Processing))
 	return err
+}
+
+func (r *MySQLVideoRepository) ListVideosToProcess(ctx context.Context, now time.Time, limit int) ([]int64, error) {
+	rows, err := extractDB(ctx, r.DB).QueryContext(ctx, `
+		SELECT media_id FROM video_assets
+		WHERE processing_state = 'pending' AND removed_at IS NULL AND purged_at IS NULL
+		  AND (process_next_attempt_at IS NULL OR process_next_attempt_at <= ?)
+		ORDER BY media_id
+		LIMIT ?`, now.Unix(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (r *MySQLVideoRepository) MarkVideoProcessed(ctx context.Context, mediaID int64, oldKey string, p repository.VideoProcessed) (bool, error) {
+	res, err := extractDB(ctx, r.DB).ExecContext(ctx, `
+		UPDATE media m JOIN video_assets va ON va.media_id = m.id
+		SET m.storage_key = ?, m.width = ?, m.height = ?,
+		    va.size_bytes = ?, va.duration_ms = ?, va.fps_milli = ?, va.has_audio = ?,
+		    va.processing_state = 'ready', va.process_next_attempt_at = NULL, va.process_last_error = NULL
+		WHERE m.id = ? AND m.storage_key = ? AND va.processing_state = 'pending' AND va.purged_at IS NULL`,
+		p.StorageKey, p.Probe.Width, p.Probe.Height,
+		p.Probe.SizeBytes, p.Probe.DurationMs, p.Probe.FPSMilli, p.Probe.HasAudio,
+		mediaID, oldKey)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+func (r *MySQLVideoRepository) RecordVideoProcessFailure(ctx context.Context, mediaID int64, message string, nextAttemptAt time.Time, maxAttempts int) (bool, error) {
+	db := extractDB(ctx, r.DB)
+	// SET は左から順に評価され、後の式は先に書き換えた値を見る。状態を先に決めるので、
+	// ここでの process_attempts は書き換える前の値。
+	if _, err := db.ExecContext(ctx, `
+		UPDATE video_assets
+		SET processing_state = IF(process_attempts + 1 >= ?, 'failed', processing_state),
+		    process_attempts = process_attempts + 1,
+		    process_next_attempt_at = ?,
+		    process_last_error = ?
+		WHERE media_id = ? AND processing_state = 'pending'`,
+		maxAttempts, nextAttemptAt.Unix(), truncatePurgeError(message), mediaID); err != nil {
+		return false, err
+	}
+	var state string
+	if err := db.QueryRowContext(ctx, `SELECT processing_state FROM video_assets WHERE media_id = ?`, mediaID).Scan(&state); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return state == string(model.VideoFailed), nil
+}
+
+// LockVideoQuota は全体の容量の上限の設定行（global のとき）と、利用者の行を
+// この順でロックする。順を固定しておけば、同時に保存する2人が互いを待ち合うことはない。
+func (r *MySQLVideoRepository) LockVideoQuota(ctx context.Context, userID int64, global bool) error {
+	db := extractDB(ctx, r.DB)
+	if global {
+		var v string
+		if err := db.QueryRowContext(ctx,
+			"SELECT value FROM system_settings WHERE `key` = 'video_total_bytes_limit' FOR UPDATE").Scan(&v); err != nil {
+			return err
+		}
+	}
+	var id int64
+	return db.QueryRowContext(ctx, `SELECT id FROM users WHERE id = ? FOR UPDATE`, userID).Scan(&id)
 }
 
 func (r *MySQLVideoRepository) AttachVideoToPost(ctx context.Context, postID, mediaID int64) error {

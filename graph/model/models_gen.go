@@ -2235,20 +2235,24 @@ func (e TimetableEntryColor) MarshalJSON() ([]byte, error) {
 type VideoStatus string
 
 const (
-	VideoStatusAvailable VideoStatus = "AVAILABLE"
-	VideoStatusExpired   VideoStatus = "EXPIRED"
-	VideoStatusRemoved   VideoStatus = "REMOVED"
+	VideoStatusAvailable  VideoStatus = "AVAILABLE"
+	VideoStatusExpired    VideoStatus = "EXPIRED"
+	VideoStatusRemoved    VideoStatus = "REMOVED"
+	VideoStatusProcessing VideoStatus = "PROCESSING"
+	VideoStatusFailed     VideoStatus = "FAILED"
 )
 
 var AllVideoStatus = []VideoStatus{
 	VideoStatusAvailable,
 	VideoStatusExpired,
 	VideoStatusRemoved,
+	VideoStatusProcessing,
+	VideoStatusFailed,
 }
 
 func (e VideoStatus) IsValid() bool {
 	switch e {
-	case VideoStatusAvailable, VideoStatusExpired, VideoStatusRemoved:
+	case VideoStatusAvailable, VideoStatusExpired, VideoStatusRemoved, VideoStatusProcessing, VideoStatusFailed:
 		return true
 	}
 	return false
