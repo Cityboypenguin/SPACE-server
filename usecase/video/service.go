@@ -285,7 +285,11 @@ const (
 	thumbnailURLWindow = time.Hour
 	// playbackURLTTL は再生用URLの寿命。再生を始めた後のシーク（Range の要求）にも
 	// 同じURLを使うので、動画の長さ（60秒）より十分長くとる。
-	playbackURLTTL = time.Hour
+	//
+	// 一方で、この URL はログイン無しで誰でも読める（署名だけで読める）。開発者ツールで
+	// 抜き出して共有・一括ダウンロードされる時間を縮めるため、1時間から5分に短くした。
+	// 長く止めた後に切れても、プレイヤーが同じ位置から取り直す（VideoPlayer の onError）。
+	playbackURLTTL = 5 * time.Minute
 )
 
 // ViewOf は v の今の状態を返す。管理者には、外したもの・期限が過ぎたものでも実体が

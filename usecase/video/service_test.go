@@ -250,13 +250,13 @@ func TestVideoStatus(t *testing.T) {
 
 func TestRequestPlayback_CapsURLExpiryAtRetentionDeadline(t *testing.T) {
 	h := newHarness()
-	// あと10分で期限が来る動画。
-	h.addVideo(1, testNow.Add(-90*day+10*time.Minute))
+	// あと3分で期限が来る動画（再生用URLの寿命5分より短い）。
+	h.addVideo(1, testNow.Add(-90*day+3*time.Minute))
 	pb, err := h.svc.RequestPlayback(userCtx(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := testNow.Add(10 * time.Minute)
+	want := testNow.Add(3 * time.Minute)
 	if !pb.ExpiresAt.Equal(want) || !h.store.signed["videos/1/v.mp4"].Equal(want) {
 		t.Errorf("URL expiry = %v (signed %v), want %v", pb.ExpiresAt, h.store.signed["videos/1/v.mp4"], want)
 	}

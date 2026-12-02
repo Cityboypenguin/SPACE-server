@@ -1,8 +1,10 @@
 package upload
 
 import (
+	"cmp"
 	"encoding/binary"
 	"errors"
+	"slices"
 
 	"github.com/Cityboypenguin/SPACE-server/internal/apperr"
 	"github.com/Cityboypenguin/SPACE-server/model"
@@ -21,6 +23,15 @@ import (
 // 数秒ぶんの CPU を食う。ffmpeg を同梱すればイメージも大きくなる。そのため、
 // 表の上では正しく、サンプルの中身（映像データ）だけが壊れているファイルは通る。
 // 見た人の画面で再生できないだけで、他の利用者やサーバーに害は無い。
+//
+// # 映像・音声以外のデータを運ばせない
+//
+// 表が正しくても、どのサンプルも指していない領域（mdat の隙間、free の箱、moov の
+// 中の見知らぬ箱）には何でも入れられる。1秒の正しい動画に 20MB の ZIP を抱き合わせて
+// 投稿すると、動画の置き場が任意のファイルの配布場所になる。そこで「ファイル全体から、
+// どれかのサンプルが指しているバイトを引いた残り」が videoMaxOverheadBytes を超える
+// ものは受け付けない（checkOverhead）。サンプルの中身そのものに埋め込むことは、
+// デコードしない以上防げないが、取り出すには専用の道具が要り、見た目は壊れた動画になる。
 //
 // # なぜ moov を先頭に要求するか
 //
@@ -62,6 +73,11 @@ const (
 	maxSamplesPerTrack = 20_000
 	// audioPrimingSlackMs は音声の素の長さに許す余り（inspectMoov 参照）。
 	audioPrimingSlackMs = 1_000
+	// videoMaxOverheadBytes は、サンプルが指していないバイト（ftyp・moov・free・mdat の
+	// 見出しと隙間）の合計の上限。正しく書き出した60秒の動画の moov は数十KBで、
+	// 端末の書き出し・ffmpeg とも mdat に隙間を作らない。256KiB を超える分は、
+	// 動画に別のデータを抱き合わせたものとして断る（パッケージ冒頭のコメント参照）。
+	videoMaxOverheadBytes = 256 * 1024
 )
 
 // errVideo は利用者に返す文言付きのエラーを作る。
@@ -77,6 +93,7 @@ var (
 	errVideoTooLong    = errVideo("動画は60秒以内にしてください")
 	errVideoTooLarge   = errVideo("動画の解像度は 720p（1280×720）以内にしてください")
 	errVideoFPS        = errVideo("動画のフレームレートは 30fps 以内にしてください")
+	errVideoHiddenData = errVideo("動画ファイルに映像・音声以外のデータが含まれています")
 )
 
 // InspectMP4 は動画ファイルの先頭 head（ファイル全体の大きさは fileSize）を読み、
@@ -152,7 +169,7 @@ func InspectMP4(head []byte, fileSize int64) (VideoInfo, error) {
 	if moov == nil || mdatStart < 0 {
 		return VideoInfo{}, errVideoBroken
 	}
-	return inspectMoov(moov, mdatStart, mdatEnd)
+	return inspectMoov(moov, mdatStart, mdatEnd, fileSize)
 }
 
 type boxHeader struct {
@@ -354,9 +371,44 @@ type trackInfo struct {
 	sampleCount    int
 	codec          string
 	width, height  int
+	// spans はサンプルが指している範囲（チャンクごと）。checkOverhead が使う。
+	spans []span
 }
 
-func inspectMoov(moov []byte, mdatStart, mdatEnd int64) (VideoInfo, error) {
+// span はファイル上の [start, end) の範囲。
+type span struct{ start, end int64 }
+
+// checkOverhead は、どのサンプルも指していないバイトが videoMaxOverheadBytes 以下かを見る。
+//
+// トラックどうしで同じ範囲を指させても水増しにならないよう、範囲の和集合で数える。
+func checkOverhead(spans []span, fileSize int64) error {
+	sorted := slices.Clone(spans)
+	slices.SortFunc(sorted, func(a, b span) int { return cmp.Compare(a.start, b.start) })
+	var covered, curStart, curEnd int64
+	started := false
+	for _, s := range sorted {
+		if s.end <= s.start {
+			continue
+		}
+		if !started || s.start > curEnd {
+			if started {
+				covered += curEnd - curStart
+			}
+			curStart, curEnd, started = s.start, s.end, true
+			continue
+		}
+		curEnd = max(curEnd, s.end)
+	}
+	if started {
+		covered += curEnd - curStart
+	}
+	if fileSize-covered > videoMaxOverheadBytes {
+		return errVideoHiddenData
+	}
+	return nil
+}
+
+func inspectMoov(moov []byte, mdatStart, mdatEnd, fileSize int64) (VideoInfo, error) {
 	m, err := children(moov)
 	if err != nil {
 		return VideoInfo{}, err
@@ -396,6 +448,13 @@ func inspectMoov(moov []byte, mdatStart, mdatEnd int64) (VideoInfo, error) {
 	}
 	if video == nil {
 		return VideoInfo{}, errVideoBroken
+	}
+	spans := video.spans
+	if audio != nil {
+		spans = append(spans, audio.spans...)
+	}
+	if err := checkOverhead(spans, fileSize); err != nil {
+		return VideoInfo{}, err
 	}
 
 	// 長さは、ムービー全体・各トラックのどれで測っても上限内であること。
@@ -561,7 +620,8 @@ func inspectTrak(trak []byte, mdatStart, mdatEnd int64) (*trackInfo, error) {
 		return nil, errVideoBroken
 	}
 	t.sampleCount = len(sizes)
-	if err := checkSampleLayout(stbl, sizes, mdatStart, mdatEnd); err != nil {
+	t.spans, err = checkSampleLayout(stbl, sizes, mdatStart, mdatEnd)
+	if err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -809,20 +869,20 @@ func readStsz(stbl map[string][][]byte) ([]uint32, error) {
 //
 // 表の途中で範囲外を指すファイルは、再生側が範囲外を読もうとして止まる（壊れた
 // ファイルの典型）。表どうしが噛み合わない場合も同じ。
-func checkSampleLayout(stbl map[string][][]byte, sizes []uint32, mdatStart, mdatEnd int64) error {
+func checkSampleLayout(stbl map[string][][]byte, sizes []uint32, mdatStart, mdatEnd int64) ([]span, error) {
 	offsets, err := readChunkOffsets(stbl)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	stsc, err := one(stbl, "stsc")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	r := &reader{b: stsc}
 	r.fullBoxVersion()
 	n := int(r.u32())
 	if r.err != nil || n < 0 || n > r.rest()/12 {
-		return errVideoBroken
+		return nil, errVideoBroken
 	}
 	type run struct{ first, perChunk uint32 }
 	runs := make([]run, n)
@@ -830,19 +890,20 @@ func checkSampleLayout(stbl map[string][][]byte, sizes []uint32, mdatStart, mdat
 		runs[i] = run{first: r.u32(), perChunk: r.u32()}
 		r.skip(4)
 		if i == 0 && runs[i].first != 1 {
-			return errVideoBroken
+			return nil, errVideoBroken
 		}
 		if i > 0 && runs[i].first <= runs[i-1].first {
-			return errVideoBroken
+			return nil, errVideoBroken
 		}
 	}
 	if r.err != nil {
-		return errVideoBroken
+		return nil, errVideoBroken
 	}
 	if len(sizes) > 0 && (len(runs) == 0 || len(offsets) == 0) {
-		return errVideoBroken
+		return nil, errVideoBroken
 	}
 
+	spans := make([]span, 0, len(offsets))
 	sample := 0
 	ri := 0
 	for chunk := range offsets {
@@ -854,22 +915,24 @@ func checkSampleLayout(stbl map[string][][]byte, sizes []uint32, mdatStart, mdat
 			break
 		}
 		pos := int64(offsets[chunk])
+		chunkStart := pos
 		for range runs[ri].perChunk {
 			if sample >= len(sizes) {
-				return errVideoBroken
+				return nil, errVideoBroken
 			}
 			end := pos + int64(sizes[sample])
 			if pos < mdatStart || end > mdatEnd {
-				return errVideoBroken
+				return nil, errVideoBroken
 			}
 			pos = end
 			sample++
 		}
+		spans = append(spans, span{chunkStart, pos})
 	}
 	if sample != len(sizes) {
-		return errVideoBroken
+		return nil, errVideoBroken
 	}
-	return nil
+	return spans, nil
 }
 
 func readChunkOffsets(stbl map[string][][]byte) ([]uint64, error) {
