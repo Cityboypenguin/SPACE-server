@@ -326,11 +326,14 @@ func main() {
 				return false, err
 			}
 			if _, err := videoMessageAccess.EnsureReadAccess(ctx, m.RoomID); err != nil {
-				switch apperr.CodeOf(err) {
-				case apperr.CodeForbidden, apperr.CodeNotFound, apperr.CodeUnauthorized:
-					return false, nil
+				// 見られない理由が何であれ「見られない」とだけ答え、エラーの文言は返さない。
+				// EnsureReadAccess は非メンバーに型の無い "forbidden: not a member of this room"、
+				// 消えたルームに "room not found: <id>" を返すため、コードで振り分けると
+				// それが素通りし、「動画が見つかりません」との違いで動画の有無が分かってしまう。
+				if apperr.CodeOf(err) == apperr.CodeInternal {
+					logger.Log.Warn().Err(err).Int64("messageID", messageID).Msg("video playback: room read check failed")
 				}
-				return false, err
+				return false, nil
 			}
 			return true, nil
 		},
