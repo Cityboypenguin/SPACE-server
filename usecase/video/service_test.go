@@ -555,3 +555,70 @@ func TestRequestPlayback_WritesAuditLog(t *testing.T) {
 		}
 	}
 }
+
+// --- 緊急停止・管理者の境界 ---------------------------------------------------
+
+// 一般ユーザーは、実在する有効な動画IDを指定しても管理者の削除を呼べず、動画は残る。
+func TestAdminRemove_RefusesNonAdminsAndLeavesTheVideo(t *testing.T) {
+	h := newHarness()
+	v := h.addVideo(1, testNow.Add(-time.Hour))
+	for name, ctx := range map[string]context.Context{"user": userCtx(), "anonymous": context.Background()} {
+		err := h.svc.AdminRemove(ctx, 1)
+		if name == "user" && apperr.CodeOf(err) != apperr.CodeForbidden {
+			t.Errorf("user: err = %v, want forbidden", err)
+		}
+		if name == "anonymous" && err == nil {
+			t.Errorf("anonymous: no error")
+		}
+		if v.RemovedAt != nil {
+			t.Fatalf("%s: the video was removed", name)
+		}
+	}
+	if err := h.svc.AdminRemove(adminCtx(), 1); err != nil || v.RemovedAt == nil {
+		t.Errorf("admin: err = %v, removed = %v", err, v.RemovedAt)
+	}
+}
+
+// 緊急停止中は、利用者の投稿（URL・受け入れ）と再生・サムネイルが止まる。管理者の再生は続く。
+func TestSuspended_StopsUploadsAndPlaybackButNotAdminReview(t *testing.T) {
+	h := newHarness()
+	h.addVideo(1, testNow.Add(-time.Hour))
+	if _, err := h.svc.RequestPlayback(userCtx(), 1); err != nil {
+		t.Fatalf("before: %v", err)
+	}
+	h.settings.values[SettingSuspended] = "true"
+	h.svc.invalidate()
+
+	if err := h.svc.CheckUploadAllowed(userCtx()); err == nil || !strings.Contains(err.Error(), "停止") {
+		t.Errorf("upload URL: %v", err)
+	}
+	if _, err := h.svc.Accept(userCtx(), nil, model.VideoInput{StorageKey: "k", ThumbnailKey: "t"}); err == nil || !strings.Contains(err.Error(), "停止") {
+		t.Errorf("accept: %v", err)
+	}
+	if _, err := h.svc.RequestPlayback(userCtx(), 1); err == nil || !strings.Contains(err.Error(), "停止") {
+		t.Errorf("playback: %v", err)
+	}
+	view, err := h.svc.ViewOf(userCtx(), h.videos.byID[1])
+	if err != nil || view.ThumbnailURL != "" {
+		t.Errorf("thumbnail for user: %q, %v", view.ThumbnailURL, err)
+	}
+	if _, err := h.svc.RequestPlayback(adminCtx(), 1); err != nil {
+		t.Errorf("admin playback: %v", err)
+	}
+
+	h.settings.values[SettingSuspended] = "false"
+	h.svc.invalidate()
+	if _, err := h.svc.RequestPlayback(userCtx(), 1); err != nil {
+		t.Errorf("after resume: %v", err)
+	}
+}
+
+// スイッチの行が無い環境（未適用）では止めない。
+func TestSuspended_MissingRowMeansRunning(t *testing.T) {
+	h := newHarness()
+	delete(h.settings.values, SettingSuspended)
+	p, err := LoadPolicy(context.Background(), h.settings)
+	if err != nil || p.Suspended {
+		t.Errorf("p = %+v, err = %v", p, err)
+	}
+}

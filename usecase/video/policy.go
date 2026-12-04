@@ -23,12 +23,15 @@ import (
 // system_settings のキー。初期値はマイグレーション（133）が入れる。
 // 値はコードに書かない（保存期間などは運用で変えるため）。
 const (
-	SettingRetentionDays         = "video_retention_days"
-	SettingPurgeGraceDays        = "video_purge_grace_days"
-	SettingPurgeBatchSize        = "video_purge_batch_size"
-	SettingDailyUploadLimit      = "video_daily_upload_limit_per_user"
-	SettingDailyBytesLimit       = "video_daily_bytes_limit_per_user"
-	SettingTotalBytesLimit       = "video_total_bytes_limit"
+	SettingRetentionDays    = "video_retention_days"
+	SettingPurgeGraceDays   = "video_purge_grace_days"
+	SettingPurgeBatchSize   = "video_purge_batch_size"
+	SettingDailyUploadLimit = "video_daily_upload_limit_per_user"
+	SettingDailyBytesLimit  = "video_daily_bytes_limit_per_user"
+	SettingTotalBytesLimit  = "video_total_bytes_limit"
+	// SettingSuspended が "true" の間、動画の投稿と再生だけを止める（緊急用）。
+	// 他の設定と違い、行が無い・壊れているときは「止めない」（止めるのは明示したときだけ）。
+	SettingSuspended             = "video_suspended"
 	day                          = 24 * time.Hour
 	backstopSafetyMarginDays     = 7
 	maxRetentionDaysWithoutLimit = 3650
@@ -43,6 +46,9 @@ type Policy struct {
 	DailyUploadLimit int64
 	DailyBytesLimit  int64
 	TotalBytesLimit  int64
+	// Suspended は緊急停止中。投稿（署名付きURL・受け入れ）と、利用者への再生・サムネイルを止める。
+	// 管理者の確認（通報の再生など）、既存データの保存・削除・作り直しは止めない。
+	Suspended bool
 }
 
 // Retention は保存期間。
@@ -57,6 +63,9 @@ func (p Policy) PurgeGrace() time.Duration { return time.Duration(p.PurgeGraceDa
 // なる（運用で消した・入れ忘れたことに気づけないまま、その値で消していく）。
 // 動画の投稿と再生を止めて、気づける形で失敗させる。
 var ErrVideoDisabled = errors.New("動画の機能は現在使えません")
+
+// ErrVideoSuspended は運用で動画の投稿・再生を止めているときの利用者向けの文言。
+var ErrVideoSuspended = errors.New("動画の投稿と再生は現在停止しています。しばらくしてからお試しください")
 
 // LoadPolicy は system_settings から設定を読む。どれか1つでも欠けていたり壊れていれば
 // ErrVideoDisabled を包んで返す。
@@ -88,6 +97,9 @@ func LoadPolicy(ctx context.Context, settings repository.SystemSettingRepository
 	p.TotalBytesLimit = read(SettingTotalBytesLimit, 0)
 	if err != nil {
 		return Policy{}, err
+	}
+	if raw, getErr := settings.Get(ctx, SettingSuspended); getErr == nil {
+		p.Suspended = strings.EqualFold(strings.TrimSpace(raw), "true")
 	}
 	return p, nil
 }
