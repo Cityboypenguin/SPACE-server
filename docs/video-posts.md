@@ -226,14 +226,44 @@ moov を先頭に置くこと（faststart）を必須にしている。端末の
 （途中で止めた・シークした・キャッシュから出た分を区別できない）。実際の転送量は
 Azure Monitor のストレージアカウントの「Egress」で見る（コンテナー単位では出ない）。
 
-上限（1人1日の本数・容量、全体の容量）は `system_settings` にあり、初期値はすべて 0（無制限）。
-値は利用状況と予算を見て決める。上限の確かめは受け入れ時と、投稿・メッセージの保存の
+上限（1人1日の本数・容量、全体の容量）は `system_settings` にある。初期値は
+1人1日 10 本・250MB、全体 50GB（マイグレーション 146。0＝無制限のままだった行だけに入れる）。
+値は利用状況と予算を見て管理画面で変える。上限の確かめは受け入れ時と、投稿・メッセージの保存の
 トランザクションの中（利用者の行、全体の上限があれば設定の行をロックしてから数え直す）の
 2回行う。同時に送って1日の上限をすり抜けることはできない。
 
 別に、署名付きURLの発行は動画本体が1人1時間20回まで、画像（サムネイル・添付・アバター・
 アイコン・スタンプ）が1人1時間120回まで（Redis）。Azure の署名付きURLでは大きさを縛れない
 ので、URL の数が staging に置ける量の上限になる。
+
+### 使用量の見張り（scripts/storage_watch.sh）
+
+Azure Monitor のアラートはこのプロジェクトの権限では作れないので、VM の cron で見張る
+（1時間ごと、`deploy/azure/cron.d-space-storage-watch`）。次のどれかがしきい値を超えると、
+死活監視と同じ宛先（`ALERT_EMAIL`）へメールが出る。問題の組み合わせが変わったときだけ送る。
+
+| 見るもの | どこから | しきい値（`.env` で上書き） |
+|---|---|---|
+| staging に置かれた量（`space-videos`・`space-avatars`・`space-message-media`） | Blob の一覧（VM のマネージド ID、読み取りのみ） | `STORAGE_WATCH_STAGING_BYTES` 2GB |
+| 今日（JST）の動画アップロード量 | `video_daily_stats` | `STORAGE_WATCH_DAILY_UPLOAD_BYTES` 2GB |
+| 保存中の動画の量 | `video_assets`・`reported_video_retentions` | 全体の上限の 80%。上限が 0 なら `STORAGE_WATCH_STORED_BYTES` 40GB |
+
+- staging は DB に載らない（受け入れで断ったもの・投稿されなかったもの）ので、Blob を直接数える。
+  動画の staging は Azure の規則で1日で消えるが、画像の staging（`space-avatars`・
+  `space-message-media`）には消す規則が無い（2026-12-04 時点で残りは0件）。
+- 数えられなかったこと（トークンが取れない・DB に届かない）も通知する。
+- 送信は `space-healthcheck.sh --send` を使う（SMTP の扱いを1か所にまとめる）。
+- 試すときは `space-storage-watch.sh --dry-run`（送らない・状態を書かない）。
+
+VM への設置（本番への書き込みなので承認を得てから）:
+
+```sh
+sudo install -m 755 scripts/healthcheck.sh /usr/local/bin/space-healthcheck.sh
+sudo install -m 755 scripts/storage_watch.sh /usr/local/bin/space-storage-watch.sh
+sudo install -m 644 deploy/azure/cron.d-space-storage-watch /etc/cron.d/space-storage-watch
+sudo install -m 644 deploy/azure/logrotate.d-space-storage-watch /etc/logrotate.d/space-storage-watch
+sudo /usr/local/bin/space-storage-watch.sh --dry-run
+```
 
 再生用URLを出すたびに、監査ログ（`event=video_playback_issued`）に利用者・動画・投稿か
 メッセージか・IP・URL の期限を残す。URL が外へ流されたときに、取った人を絞り込むため。
@@ -284,8 +314,9 @@ UPDATE system_settings SET `value` = 'false', updated_at = UNIX_TIMESTAMP() WHER
 | 136 | 保存期間を 90 日から 60 日へ（90 のままの行だけ） |
 | 144 | `video_assets` に作り直しの状態（`processing_state` など）。既存の行は `ready` |
 | 145 | `system_settings` に緊急停止 `video_suspended`（初期値 `false`） |
+| 146 | 動画の上限の初期値（1人1日 10 本・250MB、全体 50GB。0 のままの行だけ） |
 
-145 は設定の行を1つ足すだけ。
+145 は設定の行を1つ足すだけ。146 は 0 のままの上限の行だけを書き換える。
 130〜135 は表と行の追加だけ。136 は 133 が入れた設定の行（値が 90 のとき）だけを書き換える。
 144 は列の追加だけで、既にある動画は作り直さずに再生できるまま（`ready`）。新しく保存する動画は
 アプリが `pending` を明示して入れる。戻すときは down を 144 から順に。

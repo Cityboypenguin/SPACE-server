@@ -161,6 +161,14 @@ $(host_line)
   exit $?
 fi
 
+# 他の監視（storage_watch.sh）からの送信。宛先と SMTP の扱いをここ1か所にまとめる。
+#   space-healthcheck.sh --send 件名 本文
+if [ "${1:-}" = "--send" ]; then
+  [ $# -eq 3 ] || { log "--send には件名と本文が要る"; exit 2; }
+  notify "$2" "$3"
+  exit $?
+fi
+
 if [ "${1:-}" = "--test" ]; then
   TO=$(alert_target)
   if [ -z "$TO" ]; then
