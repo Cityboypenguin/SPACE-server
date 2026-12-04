@@ -195,6 +195,8 @@ moov を先頭に置くこと（faststart）を必須にしている。端末の
      アプリには同じ日数を `VIDEO_LIFECYCLE_BACKSTOP_DAYS` で渡し、管理画面で設定できる
      保存期間は「この日数 − 猶予 − 7日」まで（初期値なら 110 日）に制限する。
    - 対象はコンテナー名を含むプレフィックスだけなので、画像・アバター・DM の添付には効かない。
+   - 2026-12-04 に、画像の staging（`space-avatars/staging/`・`space-message-media/staging/`）を
+     作成から1日で消す `image-staging-cleanup` も足した。投稿されなかった画像が残り続けていたため。
    - Azure のライフサイクル管理は1日1回程度で、時刻は厳密ではない。期限後の再生はアプリ側で
      止めているので、ここが遅れても見えることはない。
 
@@ -249,8 +251,8 @@ Azure Monitor のアラートはこのプロジェクトの権限では作れな
 | 保存中の動画の量 | `video_assets`・`reported_video_retentions` | 全体の上限の 80%。上限が 0 なら `STORAGE_WATCH_STORED_BYTES` 40GB |
 
 - staging は DB に載らない（受け入れで断ったもの・投稿されなかったもの）ので、Blob を直接数える。
-  動画の staging は Azure の規則で1日で消えるが、画像の staging（`space-avatars`・
-  `space-message-media`）には消す規則が無い（2026-12-04 時点で残りは0件）。
+  staging は Azure の規則で1日で消える。動画は `video-staging-cleanup`、画像
+  （`space-avatars`・`space-message-media`）は `image-staging-cleanup`（2026-12-04 に追加）。
 - 数えられなかったこと（トークンが取れない・DB に届かない）も通知する。
 - 送信は `space-healthcheck.sh --send` を使う（SMTP の扱いを1か所にまとめる）。
 - 試すときは `space-storage-watch.sh --dry-run`（送らない・状態を書かない）。
