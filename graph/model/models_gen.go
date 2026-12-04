@@ -1097,6 +1097,7 @@ type VideoSettings struct {
 	LifecycleBackstopDays   int32   `json:"lifecycleBackstopDays"`
 	MaxFileBytes            float64 `json:"maxFileBytes"`
 	MaxDurationSeconds      int32   `json:"maxDurationSeconds"`
+	Suspended               bool    `json:"suspended"`
 }
 
 type VideoStorageStats struct {

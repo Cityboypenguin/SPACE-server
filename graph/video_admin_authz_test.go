@@ -24,6 +24,9 @@ func TestAdminVideoResolvers_RefuseNonAdminsBeforeLookingAtInput(t *testing.T) {
 		if _, err := (&mutationResolver{r}).AdminUpdateVideoRetention(ctx, 30, 0); err == nil {
 			t.Errorf("%s/adminUpdateVideoRetention: no error", name)
 		}
+		if _, err := (&mutationResolver{r}).AdminSetVideoSuspended(ctx, true); err == nil {
+			t.Errorf("%s/adminSetVideoSuspended: no error", name)
+		}
 		if _, err := (&queryResolver{r}).AdminVideoStorageStats(ctx); err == nil {
 			t.Errorf("%s/adminVideoStorageStats: no error", name)
 		}

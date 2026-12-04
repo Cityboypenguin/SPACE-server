@@ -582,6 +582,7 @@ type ComplexityRoot struct {
 		AdminSaveCommunityJoinStampSettings func(childComplexity int, welcomeIDs []string, greetingIDs []string) int
 		AdminSetTimetableEntryColor         func(childComplexity int, id string, userID string, color model.TimetableEntryColor) int
 		AdminSetUserTimetable               func(childComplexity int, userID string, year int32, semester string, baselineEntryIDs []string, courseIDs []string) int
+		AdminSetVideoSuspended              func(childComplexity int, suspended bool) int
 		AdminTriggerCourseImport            func(childComplexity int, year int32, dryRun *bool) int
 		AdminUpdateProfile                  func(childComplexity int, userID string, input model.UpdateProfileInput) int
 		AdminUpdateUser                     func(childComplexity int, id string, input model.UpdateUserInput) int
@@ -1221,6 +1222,7 @@ type ComplexityRoot struct {
 		PurgeBatchSize          func(childComplexity int) int
 		PurgeGraceDays          func(childComplexity int) int
 		RetentionDays           func(childComplexity int) int
+		Suspended               func(childComplexity int) int
 		TotalBytesLimit         func(childComplexity int) int
 	}
 
@@ -1406,6 +1408,7 @@ type MutationResolver interface {
 	RequestVideoPlayback(ctx context.Context, videoID string) (*model.VideoPlayback, error)
 	AdminUpdateVideoRetention(ctx context.Context, days int32, expectedNewlyExpiredCount int32) (*model.VideoRetentionPreview, error)
 	AdminUpdateVideoLimits(ctx context.Context, input model.VideoLimitsInput) (*model.VideoSettings, error)
+	AdminSetVideoSuspended(ctx context.Context, suspended bool) (*model.VideoSettings, error)
 	AdminRemoveVideo(ctx context.Context, videoID string) (bool, error)
 	AdminRequestReportedVideoPlayback(ctx context.Context, reportID string) (*model.VideoPlayback, error)
 }
@@ -4015,6 +4018,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminSetUserTimetable(childComplexity, args["userID"].(string), args["year"].(int32), args["semester"].(string), args["baselineEntryIDs"].([]string), args["courseIDs"].([]string)), true
+	case "Mutation.adminSetVideoSuspended":
+		if e.ComplexityRoot.Mutation.AdminSetVideoSuspended == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminSetVideoSuspended_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminSetVideoSuspended(childComplexity, args["suspended"].(bool)), true
 	case "Mutation.adminTriggerCourseImport":
 		if e.ComplexityRoot.Mutation.AdminTriggerCourseImport == nil {
 			break
@@ -8111,6 +8125,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.VideoSettings.RetentionDays(childComplexity), true
+	case "VideoSettings.suspended":
+		if e.ComplexityRoot.VideoSettings.Suspended == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VideoSettings.Suspended(childComplexity), true
 	case "VideoSettings.totalBytesLimit":
 		if e.ComplexityRoot.VideoSettings.TotalBytesLimit == nil {
 			break
@@ -10120,6 +10140,8 @@ func (ec *executionContext) childFields_VideoSettings(ctx context.Context, field
 		return ec.fieldContext_VideoSettings_maxFileBytes(ctx, field)
 	case "maxDurationSeconds":
 		return ec.fieldContext_VideoSettings_maxDurationSeconds(ctx, field)
+	case "suspended":
+		return ec.fieldContext_VideoSettings_suspended(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type VideoSettings", field.Name)
 }
@@ -10771,6 +10793,20 @@ func (ec *executionContext) field_Mutation_adminSetUserTimetable_args(ctx contex
 		return nil, err
 	}
 	args["courseIDs"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_adminSetVideoSuspended_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "suspended",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["suspended"] = arg0
 	return args, nil
 }
 
@@ -29374,6 +29410,50 @@ func (ec *executionContext) fieldContext_Mutation_adminUpdateVideoLimits(ctx con
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_adminSetVideoSuspended(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_adminSetVideoSuspended(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AdminSetVideoSuspended(ctx, fc.Args["suspended"].(bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.VideoSettings) graphql.Marshaler {
+			return ec.marshalNVideoSettings2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐVideoSettings(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_adminSetVideoSuspended(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_VideoSettings(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_adminSetVideoSuspended_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_adminRemoveVideo(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -41379,6 +41459,29 @@ func (ec *executionContext) fieldContext_VideoSettings_maxDurationSeconds(_ cont
 	return graphql.NewScalarFieldContext("VideoSettings", field, false, false, "Int")
 }
 
+func (ec *executionContext) _VideoSettings_suspended(ctx context.Context, field graphql.CollectedField, obj *model.VideoSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VideoSettings_suspended(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Suspended, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VideoSettings_suspended(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VideoSettings", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _VideoStorageStats_settings(ctx context.Context, field graphql.CollectedField, obj *model.VideoStorageStats) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -48794,6 +48897,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "adminSetVideoSuspended":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_adminSetVideoSuspended(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "adminRemoveVideo":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_adminRemoveVideo(ctx, field)
@@ -52189,6 +52299,11 @@ func (ec *executionContext) _VideoSettings(ctx context.Context, sel ast.Selectio
 			}
 		case "maxDurationSeconds":
 			out.Values[i] = ec._VideoSettings_maxDurationSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "suspended":
+			out.Values[i] = ec._VideoSettings_suspended(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

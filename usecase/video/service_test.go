@@ -622,3 +622,39 @@ func TestSuspended_MissingRowMeansRunning(t *testing.T) {
 		t.Errorf("p = %+v, err = %v", p, err)
 	}
 }
+
+// 管理者の切り替えがそのまま効き、一般ユーザーには使えない。行が無いときは止めたふりをしない。
+func TestSetSuspended_AdminTogglesAndOthersCannot(t *testing.T) {
+	h := newHarness()
+	h.settings.values[SettingSuspended] = "false" // マイグレーション 145 が入れる行
+	h.addVideo(1, testNow.Add(-time.Hour))
+
+	if _, err := h.svc.SetSuspended(userCtx(), true); err == nil {
+		t.Fatal("a non-admin must not be able to suspend")
+	}
+	if h.settings.values[SettingSuspended] == "true" {
+		t.Fatal("a refused call changed the setting")
+	}
+
+	p, err := h.svc.SetSuspended(adminCtx(), true)
+	if err != nil || !p.Suspended {
+		t.Fatalf("suspend: %+v, %v", p, err)
+	}
+	// キャッシュを待たず、すぐ利用者に効く。
+	if _, err := h.svc.RequestPlayback(userCtx(), 1); err == nil || !strings.Contains(err.Error(), "停止") {
+		t.Errorf("playback right after suspend: %v", err)
+	}
+
+	p, err = h.svc.SetSuspended(adminCtx(), false)
+	if err != nil || p.Suspended {
+		t.Fatalf("resume: %+v, %v", p, err)
+	}
+	if _, err := h.svc.RequestPlayback(userCtx(), 1); err != nil {
+		t.Errorf("playback after resume: %v", err)
+	}
+
+	delete(h.settings.values, SettingSuspended)
+	if _, err := h.svc.SetSuspended(adminCtx(), true); err == nil {
+		t.Error("a missing row must be an error, not a silent no-op")
+	}
+}

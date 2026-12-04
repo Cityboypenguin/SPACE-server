@@ -74,6 +74,21 @@ func (r *mutationResolver) AdminUpdateVideoLimits(ctx context.Context, input mod
 	return toGraphVideoSettings(p, r.VideoService.BackstopDays()), nil
 }
 
+// AdminSetVideoSuspended is the resolver for the adminSetVideoSuspended field.
+func (r *mutationResolver) AdminSetVideoSuspended(ctx context.Context, suspended bool) (*model.VideoSettings, error) {
+	if _, err := requireAdminAuth(ctx); err != nil {
+		return nil, err
+	}
+	if r.VideoService == nil {
+		return nil, fmt.Errorf("video is not configured")
+	}
+	p, err := r.VideoService.SetSuspended(ctx, suspended)
+	if err != nil {
+		return nil, err
+	}
+	return toGraphVideoSettings(p, r.VideoService.BackstopDays()), nil
+}
+
 // AdminRemoveVideo is the resolver for the adminRemoveVideo field.
 func (r *mutationResolver) AdminRemoveVideo(ctx context.Context, videoID string) (bool, error) {
 	// 管理者かどうかを最初に確かめる。IDの解釈などが先に動くと、一般ユーザーに

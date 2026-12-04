@@ -20,6 +20,8 @@ extend type Mutation {
   # newlyExpired.count を渡す。件数が変わっていたら CONFLICT で何も変えない。
   adminUpdateVideoRetention(days: Int!, expectedNewlyExpiredCount: Int!): VideoRetentionPreview!
   adminUpdateVideoLimits(input: VideoLimitsInput!): VideoSettings!
+  # 動画の投稿と再生だけを止める・再開する（緊急用）。他の機能は止まらない。
+  adminSetVideoSuspended(suspended: Boolean!): VideoSettings!
   # 動画を見えなくする（実体は猶予の後に消える）。
   adminRemoveVideo(videoID: ID!): Boolean!
   # 通報の写しの動画を再生するためのURL。投稿者が退会していても、通報への対応が
@@ -101,6 +103,8 @@ type VideoSettings {
   # 圧縮後の動画の上限（バイト）と長さの上限（秒）。
   maxFileBytes: Float!
   maxDurationSeconds: Int!
+  # true の間、動画の投稿と（管理者以外への）再生が止まっている。
+  suspended: Boolean!
 }
 
 input VideoLimitsInput {

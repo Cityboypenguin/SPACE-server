@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Cityboypenguin/SPACE-server/internal/apperr"
@@ -127,6 +128,33 @@ func (s *Service) UpdateLimits(ctx context.Context, l Limits) (Policy, error) {
 	}
 	s.invalidate()
 	return LoadPolicy(ctx, s.d.Settings)
+}
+
+// SetSuspended は動画の投稿と再生だけを止める・再開する（緊急用）。
+// 行はマイグレーション（145）が作る。行が無いと UPDATE は何も変えないので、
+// 止めたつもりで止まっていない状態にならないよう、先に行があることを確かめる。
+func (s *Service) SetSuspended(ctx context.Context, suspended bool) (Policy, error) {
+	if _, err := authz.RequireAdmin(ctx); err != nil {
+		return Policy{}, err
+	}
+	p, err := LoadPolicy(ctx, s.d.Settings)
+	if err != nil {
+		return Policy{}, disabledErr(err)
+	}
+	// Get は行が無いと空文字を返す（エラーにならない）。145 は 'false' を入れるので、空なら行が無い。
+	if cur, err := s.d.Settings.Get(ctx, SettingSuspended); err != nil || strings.TrimSpace(cur) == "" {
+		return Policy{}, fmt.Errorf("設定 %s が見つかりません（マイグレーション 145 が未適用の可能性）: %v", SettingSuspended, err)
+	}
+	value := "false"
+	if suspended {
+		value = "true"
+	}
+	if err := s.d.Settings.Update(ctx, SettingSuspended, value, s.d.Now().Unix()); err != nil {
+		return Policy{}, err
+	}
+	s.invalidate()
+	p.Suspended = suspended
+	return p, nil
 }
 
 // AdminRemove は管理者が動画を見えなくする。実体は猶予の後に日次の処理で消える。

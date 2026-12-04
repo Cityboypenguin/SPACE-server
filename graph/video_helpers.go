@@ -78,6 +78,7 @@ func toGraphVideoSettings(p videousecase.Policy, backstopDays int) *gqlmodel.Vid
 		LifecycleBackstopDays:   int32(backstopDays),
 		MaxFileBytes:            float64(upload.VideoMaxBytes),
 		MaxDurationSeconds:      60,
+		Suspended:               p.Suspended,
 	}
 }
 
