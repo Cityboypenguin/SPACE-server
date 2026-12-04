@@ -118,6 +118,9 @@ func (s *Service) CheckUploadAllowed(ctx context.Context) error {
 	if err != nil {
 		return disabledErr(err)
 	}
+	if p.Suspended {
+		return apperr.InvalidInput(ErrVideoSuspended.Error())
+	}
 	if err := s.checkQuota(ctx, p, callerID, 0); err != nil {
 		return err
 	}
@@ -173,6 +176,9 @@ func (s *Service) Accept(ctx context.Context, uploads *uploadusecase.Session, in
 	p, err := s.Policy(ctx)
 	if err != nil {
 		return nil, disabledErr(err)
+	}
+	if p.Suspended {
+		return nil, apperr.InvalidInput(ErrVideoSuspended.Error())
 	}
 	if in.StorageKey == "" || in.ThumbnailKey == "" {
 		return nil, apperr.InvalidInput("動画とサムネイルの両方が必要です")
@@ -344,6 +350,9 @@ func (s *Service) ViewOf(ctx context.Context, v *model.Video) (View, error) {
 	// 対象は動画のファイルだけ）。何が投稿されたかが分かるようにするため。
 	showThumb := view.Status == model.VideoAvailable || view.Status == model.VideoProcessing ||
 		(admin && v.PurgedAt == nil)
+	if p.Suspended && !admin {
+		showThumb = false
+	}
 	if !showThumb {
 		return view, nil
 	}
@@ -384,6 +393,10 @@ func (s *Service) RequestPlayback(ctx context.Context, mediaID int64) (Playback,
 	p, err := s.Policy(ctx)
 	if err != nil {
 		return Playback{}, disabledErr(err)
+	}
+	// 緊急停止中は利用者に再生URLを出さない（管理者は通報の確認のため続けて見られる）。
+	if p.Suspended && !isAdmin(ctx) {
+		return Playback{}, apperr.InvalidInput(ErrVideoSuspended.Error())
 	}
 	v, parent, err := s.d.Videos.GetVideo(ctx, mediaID)
 	if err != nil {

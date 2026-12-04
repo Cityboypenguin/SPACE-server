@@ -238,6 +238,30 @@ Azure Monitor のストレージアカウントの「Egress」で見る（コン
 再生用URLを出すたびに、監査ログ（`event=video_playback_issued`）に利用者・動画・投稿か
 メッセージか・IP・URL の期限を残す。URL が外へ流されたときに、取った人を絞り込むため。
 
+## 緊急停止（動画だけを止める）
+
+重大な問題が起きたときに、サーバー全体（メンテナンスモード）を止めずに、動画の投稿と再生だけを
+止めるスイッチ。`system_settings.video_suspended`（マイグレーション 145。初期値 `false`）。
+
+| | 停止中 |
+|---|---|
+| 止まる | 署名付きURLの発行・動画の受け入れ（投稿）、利用者への再生URL、利用者へのサムネイル |
+| 止まらない | 画像・本文など他の機能、管理者の再生（通報の確認）、作り直し・削除・期限の処理 |
+
+- 切り替えは DB の値を書き換えるだけで、管理画面は無い。反映は**最大30秒**（設定を読み直す間隔）。
+  すでに出した再生URLは最長5分、サムネイルのURLは最長1時間は使える。
+- 行が無い・壊れているときは「止めない」（他の設定は、欠けると止まる）。止めるのは `true` と書いたときだけ。
+- 本番での実行は、内容を示して承認を得てから（読み取り以外の操作）。
+
+```sql
+-- 止める
+UPDATE system_settings SET `value` = 'true',  updated_at = UNIX_TIMESTAMP() WHERE `key` = 'video_suspended';
+-- 戻す
+UPDATE system_settings SET `value` = 'false', updated_at = UNIX_TIMESTAMP() WHERE `key` = 'video_suspended';
+```
+
+特定の動画だけなら、管理画面の `/admin/videos` や、チャット詳細から外す（`adminRemoveVideo`）。
+
 ## 環境変数
 
 | 名前 | 既定 | 意味 |
@@ -259,7 +283,9 @@ Azure Monitor のストレージアカウントの「Egress」で見る（コン
 | 135 | `reported_video_retentions`（退会のあと通報のために残した動画） |
 | 136 | 保存期間を 90 日から 60 日へ（90 のままの行だけ） |
 | 144 | `video_assets` に作り直しの状態（`processing_state` など）。既存の行は `ready` |
+| 145 | `system_settings` に緊急停止 `video_suspended`（初期値 `false`） |
 
+145 は設定の行を1つ足すだけ。
 130〜135 は表と行の追加だけ。136 は 133 が入れた設定の行（値が 90 のとき）だけを書き換える。
 144 は列の追加だけで、既にある動画は作り直さずに再生できるまま（`ready`）。新しく保存する動画は
 アプリが `pending` を明示して入れる。戻すときは down を 144 から順に。

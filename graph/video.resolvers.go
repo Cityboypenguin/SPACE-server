@@ -36,6 +36,11 @@ func (r *mutationResolver) RequestVideoPlayback(ctx context.Context, videoID str
 
 // AdminUpdateVideoRetention is the resolver for the adminUpdateVideoRetention field.
 func (r *mutationResolver) AdminUpdateVideoRetention(ctx context.Context, days int32, expectedNewlyExpiredCount int32) (*model.VideoRetentionPreview, error) {
+	// 管理者かどうかを最初に確かめる。IDの解釈などが先に動くと、一般ユーザーに
+	// forbidden ではなく別のエラーが返り、拒否の理由が分からなくなる。
+	if _, err := requireAdminAuth(ctx); err != nil {
+		return nil, err
+	}
 	if r.VideoService == nil {
 		return nil, fmt.Errorf("video is not configured")
 	}
@@ -48,6 +53,11 @@ func (r *mutationResolver) AdminUpdateVideoRetention(ctx context.Context, days i
 
 // AdminUpdateVideoLimits is the resolver for the adminUpdateVideoLimits field.
 func (r *mutationResolver) AdminUpdateVideoLimits(ctx context.Context, input model.VideoLimitsInput) (*model.VideoSettings, error) {
+	// 管理者かどうかを最初に確かめる。IDの解釈などが先に動くと、一般ユーザーに
+	// forbidden ではなく別のエラーが返り、拒否の理由が分からなくなる。
+	if _, err := requireAdminAuth(ctx); err != nil {
+		return nil, err
+	}
 	if r.VideoService == nil {
 		return nil, fmt.Errorf("video is not configured")
 	}
@@ -66,6 +76,11 @@ func (r *mutationResolver) AdminUpdateVideoLimits(ctx context.Context, input mod
 
 // AdminRemoveVideo is the resolver for the adminRemoveVideo field.
 func (r *mutationResolver) AdminRemoveVideo(ctx context.Context, videoID string) (bool, error) {
+	// 管理者かどうかを最初に確かめる。IDの解釈などが先に動くと、一般ユーザーに
+	// forbidden ではなく別のエラーが返り、拒否の理由が分からなくなる。
+	if _, err := requireAdminAuth(ctx); err != nil {
+		return false, err
+	}
 	if r.VideoService == nil {
 		return false, fmt.Errorf("video is not configured")
 	}
@@ -114,6 +129,11 @@ func (r *queryResolver) VideoSettings(ctx context.Context) (*model.VideoSettings
 
 // AdminVideoStorageStats is the resolver for the adminVideoStorageStats field.
 func (r *queryResolver) AdminVideoStorageStats(ctx context.Context) (*model.VideoStorageStats, error) {
+	// 管理者かどうかを最初に確かめる。IDの解釈などが先に動くと、一般ユーザーに
+	// forbidden ではなく別のエラーが返り、拒否の理由が分からなくなる。
+	if _, err := requireAdminAuth(ctx); err != nil {
+		return nil, err
+	}
 	if r.VideoService == nil {
 		return nil, fmt.Errorf("video is not configured")
 	}
@@ -141,6 +161,11 @@ func (r *queryResolver) AdminVideoStorageStats(ctx context.Context) (*model.Vide
 
 // AdminPreviewVideoRetention is the resolver for the adminPreviewVideoRetention field.
 func (r *queryResolver) AdminPreviewVideoRetention(ctx context.Context, days int32) (*model.VideoRetentionPreview, error) {
+	// 管理者かどうかを最初に確かめる。IDの解釈などが先に動くと、一般ユーザーに
+	// forbidden ではなく別のエラーが返り、拒否の理由が分からなくなる。
+	if _, err := requireAdminAuth(ctx); err != nil {
+		return nil, err
+	}
 	if r.VideoService == nil {
 		return nil, fmt.Errorf("video is not configured")
 	}
