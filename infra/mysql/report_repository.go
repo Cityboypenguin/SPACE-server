@@ -29,7 +29,7 @@ func NewMySQLReportRepository(db *sql.DB) (repository.ReportRepository, error) {
 }
 
 // reportColumns は user_reports を読むときの共通の列並び。scanReport と対になっている。
-const reportColumns = "id, reporter_id, target_type, target_id, reason, custom_reason, content, message_snapshot, status, created_at, updated_at"
+const reportColumns = "id, reporter_id, reporter_kind, target_type, target_id, reason, custom_reason, content, message_snapshot, status, created_at, updated_at"
 
 // encodeReportedContent は通報時点のメッセージを保存用に暗号化する。
 // messages.content は暗号化して保存しているので、DM の本文が通報をきっかけに
@@ -72,12 +72,13 @@ func (r *MySQLReportRepository) Save(ctx context.Context, report *model.Report) 
 
 	query := `
 		INSERT INTO user_reports (` + reportColumns + `)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	_, err = r.DB.ExecContext(ctx, query,
 		report.ID,
 		report.ReporterID,
+		string(reporterKindOrUser(report.ReporterKind)),
 		string(report.TargetType),
 		report.TargetID,
 		report.Reason,
@@ -92,6 +93,14 @@ func (r *MySQLReportRepository) Save(ctx context.Context, report *model.Report) 
 		return fmt.Errorf("failed to insert report: %w", err)
 	}
 	return nil
+}
+
+// reporterKindOrUser は種類の指定が無い通報を利用者の通報として保存する。
+func reporterKindOrUser(kind model.ReporterKind) model.ReporterKind {
+	if kind == "" {
+		return model.ReporterUser
+	}
+	return kind
 }
 
 // reportedMediaRow は通報の対象で絞った写し1件。
@@ -189,15 +198,16 @@ func (r *MySQLReportRepository) scanReport(s interface {
 	Scan(...any) error
 }) (*model.Report, error) {
 	var report model.Report
-	var targetTypeStr, statusStr string
+	var reporterKind, targetTypeStr, statusStr string
 	var createdAtUnix, updatedAtUnix int64
 	var content, snapshot sql.NullString
 	if err := s.Scan(
-		&report.ID, &report.ReporterID, &targetTypeStr, &report.TargetID,
+		&report.ID, &report.ReporterID, &reporterKind, &targetTypeStr, &report.TargetID,
 		&report.Reason, &report.CustomReason, &content, &snapshot, &statusStr, &createdAtUnix, &updatedAtUnix,
 	); err != nil {
 		return nil, err
 	}
+	report.ReporterKind = model.ReporterKind(reporterKind)
 	report.TargetType = model.ReportTargetType(targetTypeStr)
 	report.Status = model.ReportStatus(statusStr)
 	report.CreatedAt = time.Unix(createdAtUnix, 0)
@@ -260,8 +270,12 @@ func (r *MySQLReportRepository) Search(ctx context.Context, filter *model.Report
 			countArgs = append(countArgs, string(*filter.TargetType))
 		}
 		if filter.ReporterID != nil && *filter.ReporterID != 0 {
-			countQuery += " AND reporter_id = ?"
+			countQuery += " AND reporter_kind = 'user' AND reporter_id = ?"
 			countArgs = append(countArgs, *filter.ReporterID)
+		}
+		if filter.ReporterKind != nil {
+			countQuery += " AND reporter_kind = ?"
+			countArgs = append(countArgs, string(*filter.ReporterKind))
 		}
 	}
 
@@ -287,8 +301,12 @@ func (r *MySQLReportRepository) Search(ctx context.Context, filter *model.Report
 			args = append(args, string(*filter.TargetType))
 		}
 		if filter.ReporterID != nil && *filter.ReporterID != 0 {
-			query += " AND reporter_id = ?"
+			query += " AND reporter_kind = 'user' AND reporter_id = ?"
 			args = append(args, *filter.ReporterID)
+		}
+		if filter.ReporterKind != nil {
+			query += " AND reporter_kind = ?"
+			args = append(args, string(*filter.ReporterKind))
 		}
 	}
 

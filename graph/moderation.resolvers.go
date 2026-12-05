@@ -8,7 +8,6 @@ package graph
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	gqlmodel "github.com/Cityboypenguin/SPACE-server/graph/model"
@@ -16,7 +15,6 @@ import (
 	inquiryusecase "github.com/Cityboypenguin/SPACE-server/usecase/inquiry"
 	"github.com/Cityboypenguin/SPACE-server/usecase/report"
 	"log"
-	"strings"
 )
 
 // FreezeUser is the resolver for the freezeUser field.
@@ -61,77 +59,71 @@ func (r *mutationResolver) CreateReport(ctx context.Context, input gqlmodel.Crea
 	if err != nil {
 		return nil, fmt.Errorf("invalid target id")
 	}
+	reporterKind := reporterKindOf(claims.Role)
 
+	var res *model.Report
 	switch input.TargetType {
 	case gqlmodel.ReportTargetTypeMessage, gqlmodel.ReportTargetTypeQuestion, gqlmodel.ReportTargetTypeAnswer, gqlmodel.ReportTargetTypePoll, gqlmodel.ReportTargetTypeThread:
-		res, err := r.CreateContentReportUsecase.Execute(ctx, report.CreateContentReportInput{
+		res, err = r.CreateContentReportUsecase.Execute(ctx, report.CreateContentReportInput{
 			ReporterID:   claims.ID,
+			ReporterKind: reporterKind,
 			TargetType:   model.ReportTargetType(input.TargetType),
 			TargetID:     numericTargetID,
 			Reason:       input.Reason,
 			CustomReason: input.CustomReason,
 		})
-		if err != nil {
-			return nil, err
+	default:
+		var snapshotContent *string
+		if input.TargetType == gqlmodel.ReportTargetTypePost {
+			post, err := r.GetPostByIDUseCase.Execute(ctx, numericTargetID)
+			if err == nil && post != nil {
+				snapshotContent = &post.Content
+			} else if err != nil {
+				log.Printf("Failed to fetch post for report: %v", err)
+			}
 		}
-		reporter, err := r.GetUserByIDUseCase.Execute(ctx, claims.ID)
-		if err != nil || reporter == nil {
-			return nil, fmt.Errorf("failed to fetch reporter")
-		}
-		// reportedContent は返さない。通報時点の写しを読めるのは管理者だけ。
-		return &gqlmodel.UserReport{
-			ID:           res.ID,
-			TargetType:   input.TargetType,
-			TargetID:     encodeGraphID(kind, numericTargetID),
-			Reason:       res.Reason,
-			CustomReason: res.CustomReason,
-			Status:       gqlmodel.ReportStatusPending,
-			Reporter:     toGraphUser(reporter),
-			CreatedAt:    res.CreatedAt.Format(time.RFC3339),
-			UpdatedAt:    res.UpdatedAt.Format(time.RFC3339),
-		}, nil
+		res, err = r.CreateReportUsecase.Execute(ctx, report.CreateReportInput{
+			ReporterID:   claims.ID,
+			ReporterKind: reporterKind,
+			TargetType:   model.ReportTargetType(input.TargetType),
+			TargetID:     fmt.Sprintf("%d", numericTargetID),
+			Reason:       input.Reason,
+			CustomReason: input.CustomReason,
+			Content:      snapshotContent,
+		})
 	}
-
-	var snapshotContent *string
-
-	if strings.ToUpper(string(input.TargetType)) == "POST" || input.TargetType == "post" {
-		post, err := r.GetPostByIDUseCase.Execute(ctx, numericTargetID)
-		if err == nil && post != nil {
-			snapshotContent = &post.Content
-		} else if err != nil {
-			log.Printf("Failed to fetch post for report: %v", err)
-		}
-	}
-
-	res, err := r.CreateReportUsecase.Execute(ctx, report.CreateReportInput{
-		ReporterID:   claims.ID,
-		TargetType:   model.ReportTargetType(input.TargetType),
-		TargetID:     fmt.Sprintf("%d", numericTargetID),
-		Reason:       input.Reason,
-		CustomReason: input.CustomReason,
-		Content:      snapshotContent,
-	})
 	if err != nil {
 		return nil, err
 	}
 
-	reporter, err := r.GetUserByIDUseCase.Execute(ctx, claims.ID)
-	if err != nil || reporter == nil {
-		return nil, fmt.Errorf("failed to fetch reporter")
-	}
-
-	return &gqlmodel.UserReport{
+	out := &gqlmodel.UserReport{
 		ID:           res.ID,
+		ReporterKind: gqlmodel.ReporterKindUser,
 		TargetType:   input.TargetType,
 		TargetID:     encodeGraphID(kind, numericTargetID),
 		Reason:       res.Reason,
 		CustomReason: res.CustomReason,
 		Status:       gqlmodel.ReportStatusPending,
-		Reporter:     toGraphUser(reporter),
 		Content:      res.PostContent,
 		CreatedAt:    res.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:    res.UpdatedAt.Format(time.RFC3339),
-	}, nil
+	}
+	// reportedContent は返さない。通報時点の写しは管理画面（getReport）で読む。
+	if reporterKind == model.ReporterAdministrator {
+		admin, err := r.GetAdministratorByIDUseCase.Execute(ctx, claims.ID)
+		if err != nil || admin == nil {
+			return nil, fmt.Errorf("failed to fetch reporter")
+		}
+		out.ReporterKind = gqlmodel.ReporterKindAdministrator
+		out.ReporterAdministrator = toGraphAdministrator(admin)
+		return out, nil
+	}
+	reporter, err := r.GetUserByIDUseCase.Execute(ctx, claims.ID)
+	if err != nil || reporter == nil {
+		return nil, fmt.Errorf("failed to fetch reporter")
+	}
+	out.Reporter = toGraphUser(reporter)
+	return out, nil
 }
 
 // UpdateReportStatus is the resolver for the updateReportStatus field.
@@ -148,11 +140,11 @@ func (r *mutationResolver) UpdateReportStatus(ctx context.Context, id string, st
 	}
 
 	// 更新は済んでいるので、通報者が退会済みでも失敗にしない。
-	reporter, err := r.GetUserByIDUseCase.Execute(ctx, res.ReporterID)
+	reporters, err := r.loadReportReporters(ctx, []*model.Report{res})
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch reporter")
 	}
-	return r.toGraphUserReport(ctx, res, reporter), nil
+	return r.toGraphUserReport(ctx, res, reporters), nil
 }
 
 // AddReportNotificationRecipient is the resolver for the addReportNotificationRecipient field.
@@ -246,6 +238,13 @@ func (r *queryResolver) SearchReports(ctx context.Context, filter *gqlmodel.Repo
 			}
 			domainFilter.ReporterID = &numericID
 		}
+		if filter.ReporterKind != nil {
+			k := model.ReporterUser
+			if *filter.ReporterKind == gqlmodel.ReporterKindAdministrator {
+				k = model.ReporterAdministrator
+			}
+			domainFilter.ReporterKind = &k
+		}
 	}
 
 	reports, total, err := r.ManageReportUsecase.Search(ctx, domainFilter, resolvePageQuery(ctx, limit, offset, defaultPageSize))
@@ -253,60 +252,15 @@ func (r *queryResolver) SearchReports(ctx context.Context, filter *gqlmodel.Repo
 		return nil, err
 	}
 
-	// 通報者をバッチフェッチ (N+1 防止)
-	seen := map[int64]struct{}{}
-	var reporterIDs []int64
-	for _, res := range reports {
-		if _, ok := seen[res.ReporterID]; !ok {
-			seen[res.ReporterID] = struct{}{}
-			reporterIDs = append(reporterIDs, res.ReporterID)
-		}
+	// 一覧は通報者の表示が欠けても出す（以前と同じ）。欠けた利用者は退会済みの表示になる。
+	reporters, err := r.loadReportReporters(ctx, reports)
+	if err != nil {
+		log.Printf("searchReports: %v", err)
+		reporters = &reportReporters{users: map[int64]*model.User{}, admins: map[int64]*model.Administrator{}}
 	}
-	reporterMap := map[int64]*model.User{}
-	if len(reporterIDs) > 0 {
-		reporters, aerr := r.GetUsersByIDsUseCase.Execute(ctx, reporterIDs)
-		if aerr == nil {
-			for _, u := range reporters {
-				reporterMap[u.ID] = u
-			}
-		}
-	}
-
 	gqlReports := make([]*gqlmodel.UserReport, 0, len(reports))
 	for _, res := range reports {
-		targetType := gqlmodel.ReportTargetType(res.TargetType)
-		targetID := res.TargetID
-		if kind := reportTargetKind(targetType); kind != "" {
-			if numericID, err := strconv.ParseInt(res.TargetID, 10, 64); err == nil {
-				targetID = encodeGraphID(kind, numericID)
-			}
-		}
-
-		var reporterUser *gqlmodel.User
-		if u, ok := reporterMap[res.ReporterID]; ok {
-			reporterUser = toGraphUser(u)
-		} else {
-			reporterUser = &gqlmodel.User{ID: encodeGraphID("user", res.ReporterID)}
-		}
-
-		var reportContent *string
-		if res.TargetType == model.TargetPost && res.PostContent != nil {
-			reportContent = res.PostContent
-		}
-
-		gqlReports = append(gqlReports, &gqlmodel.UserReport{
-			ID:              res.ID,
-			TargetType:      targetType,
-			TargetID:        targetID,
-			Reason:          res.Reason,
-			CustomReason:    res.CustomReason,
-			Status:          gqlmodel.ReportStatus(res.Status),
-			Reporter:        reporterUser,
-			Content:         reportContent,
-			ReportedContent: r.toGraphReportedContent(ctx, res.ReportedContent),
-			CreatedAt:       res.CreatedAt.Format(time.RFC3339),
-			UpdatedAt:       res.UpdatedAt.Format(time.RFC3339),
-		})
+		gqlReports = append(gqlReports, r.toGraphUserReport(ctx, res, reporters))
 	}
 	return &gqlmodel.ReportPage{Items: gqlReports, Total: int32(total)}, nil
 }
@@ -323,11 +277,11 @@ func (r *queryResolver) GetReport(ctx context.Context, id string) (*gqlmodel.Use
 	if res == nil {
 		return nil, nil
 	}
-	reporter, err := r.GetUserByIDUseCase.Execute(ctx, res.ReporterID)
+	reporters, err := r.loadReportReporters(ctx, []*model.Report{res})
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch reporter")
 	}
-	return r.toGraphUserReport(ctx, res, reporter), nil
+	return r.toGraphUserReport(ctx, res, reporters), nil
 }
 
 // ReportNotificationRecipients is the resolver for the reportNotificationRecipients field.

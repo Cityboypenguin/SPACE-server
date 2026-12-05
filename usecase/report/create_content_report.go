@@ -71,7 +71,9 @@ func NewCreateContentReportUsecase(deps CreateContentReportDeps) *CreateContentR
 }
 
 type CreateContentReportInput struct {
-	ReporterID   int64
+	ReporterID int64
+	// ReporterKind は ReporterID がどの表の ID か。空なら利用者。
+	ReporterKind model.ReporterKind
 	TargetType   model.ReportTargetType
 	TargetID     int64
 	Reason       string
@@ -112,7 +114,8 @@ func (u *CreateContentReportUsecase) Execute(ctx context.Context, input CreateCo
 		}
 	}
 
-	if target.authorID != 0 && target.authorID == input.ReporterID {
+	// 管理者の ID は利用者の ID と番号が重なるので、管理者の通報では比べない。
+	if !isAdministrator(input.ReporterKind) && target.authorID != 0 && target.authorID == input.ReporterID {
 		return nil, apperr.New(apperr.CodeInvalidInput, "自分の投稿を通報することはできません")
 	}
 
@@ -123,12 +126,17 @@ func (u *CreateContentReportUsecase) Execute(ctx context.Context, input CreateCo
 
 	return u.deps.Reports.Execute(ctx, CreateReportInput{
 		ReporterID:      input.ReporterID,
+		ReporterKind:    input.ReporterKind,
 		TargetType:      input.TargetType,
 		TargetID:        strconv.FormatInt(input.TargetID, 10),
 		Reason:          input.Reason,
 		CustomReason:    input.CustomReason,
 		ReportedContent: snapshot,
 	})
+}
+
+func isAdministrator(kind model.ReporterKind) bool {
+	return kind == model.ReporterAdministrator
 }
 
 // loadTarget は対象を引く。無ければ nil を返す。
@@ -192,7 +200,13 @@ func (u *CreateContentReportUsecase) loadTarget(ctx context.Context, input Creat
 			createdAt: poll.CreatedAt,
 			updatedAt: poll.UpdatedAt,
 			loadExtras: func(ctx context.Context, snapshot *model.ReportedContent) error {
-				options, err := u.deps.Polls.ListOptionsWithResults(ctx, input.TargetID, input.ReporterID)
+				// 写すのは選択肢の名前だけ。「自分が投票したか」は使わないので、
+				// 管理者の ID を利用者の ID として渡さないよう 0 にする。
+				var viewer int64
+				if !isAdministrator(input.ReporterKind) {
+					viewer = input.ReporterID
+				}
+				options, err := u.deps.Polls.ListOptionsWithResults(ctx, input.TargetID, viewer)
 				if err != nil {
 					return err
 				}

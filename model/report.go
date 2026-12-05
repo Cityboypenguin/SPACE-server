@@ -24,9 +24,21 @@ const (
 	TargetThread    ReportTargetType = "THREAD"    // コミュニティ・授業内チャットのスレッド（題名と作成者）
 )
 
+// ReporterKind は通報した人の種類。ReporterID がどの表の ID かを決める。
+//
+// 管理者（administrators）と利用者（users）は ID の番号が重なるので、種類を見ずに
+// ReporterID で利用者を引くと、管理者の通報が別の利用者の通報に見えてしまう。
+type ReporterKind string
+
+const (
+	ReporterUser          ReporterKind = "user"
+	ReporterAdministrator ReporterKind = "administrator"
+)
+
 type Report struct {
 	ID           string
 	ReporterID   int64
+	ReporterKind ReporterKind
 	Reporter     User
 	TargetType   ReportTargetType
 	TargetID     string
@@ -111,5 +123,7 @@ type ReportedContentVideo struct {
 type ReportSearchFilter struct {
 	Status     *ReportStatus
 	TargetType *ReportTargetType
-	ReporterID *int64
+	// ReporterID は利用者の ID。管理者の通報は対象にしない。
+	ReporterID   *int64
+	ReporterKind *ReporterKind
 }
