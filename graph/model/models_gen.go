@@ -1044,17 +1044,18 @@ type UserTimetableProfile struct {
 }
 
 type Video struct {
-	ID            string      `json:"ID"`
-	Status        VideoStatus `json:"status"`
-	ThumbnailURL  *string     `json:"thumbnailUrl,omitempty"`
-	DurationMs    int32       `json:"durationMs"`
-	Width         int32       `json:"width"`
-	Height        int32       `json:"height"`
-	SizeBytes     float64     `json:"sizeBytes"`
-	HasAudio      bool        `json:"hasAudio"`
-	ExpiresAt     string      `json:"expiresAt"`
-	RetentionDays int32       `json:"retentionDays"`
-	CreatedAt     string      `json:"createdAt"`
+	ID              string      `json:"ID"`
+	Status          VideoStatus `json:"status"`
+	ThumbnailURL    *string     `json:"thumbnailUrl,omitempty"`
+	DurationMs      int32       `json:"durationMs"`
+	Width           int32       `json:"width"`
+	Height          int32       `json:"height"`
+	SizeBytes       float64     `json:"sizeBytes"`
+	HasAudio        bool        `json:"hasAudio"`
+	ExpiresAt       string      `json:"expiresAt"`
+	RetentionDays   int32       `json:"retentionDays"`
+	CreatedAt       string      `json:"createdAt"`
+	RestorableUntil *string     `json:"restorableUntil,omitempty"`
 }
 
 type VideoDailyStat struct {

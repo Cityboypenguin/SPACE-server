@@ -578,6 +578,7 @@ type ComplexityRoot struct {
 		AdminRequestReportedVideoPlayback   func(childComplexity int, reportID string) int
 		AdminResolveCourseSyncReview        func(childComplexity int, id string, decision model.CourseSyncReviewDecision) int
 		AdminRestoreCourseChatImage         func(childComplexity int, mediaID string) int
+		AdminRestoreVideo                   func(childComplexity int, videoID string) int
 		AdminSaveChatStamp                  func(childComplexity int, input model.ChatStampInput) int
 		AdminSaveCommunityJoinStampSettings func(childComplexity int, welcomeIDs []string, greetingIDs []string) int
 		AdminSetTimetableEntryColor         func(childComplexity int, id string, userID string, color model.TimetableEntryColor) int
@@ -1177,17 +1178,18 @@ type ComplexityRoot struct {
 	}
 
 	Video struct {
-		CreatedAt     func(childComplexity int) int
-		DurationMs    func(childComplexity int) int
-		ExpiresAt     func(childComplexity int) int
-		HasAudio      func(childComplexity int) int
-		Height        func(childComplexity int) int
-		ID            func(childComplexity int) int
-		RetentionDays func(childComplexity int) int
-		SizeBytes     func(childComplexity int) int
-		Status        func(childComplexity int) int
-		ThumbnailURL  func(childComplexity int) int
-		Width         func(childComplexity int) int
+		CreatedAt       func(childComplexity int) int
+		DurationMs      func(childComplexity int) int
+		ExpiresAt       func(childComplexity int) int
+		HasAudio        func(childComplexity int) int
+		Height          func(childComplexity int) int
+		ID              func(childComplexity int) int
+		RestorableUntil func(childComplexity int) int
+		RetentionDays   func(childComplexity int) int
+		SizeBytes       func(childComplexity int) int
+		Status          func(childComplexity int) int
+		ThumbnailURL    func(childComplexity int) int
+		Width           func(childComplexity int) int
 	}
 
 	VideoDailyStat struct {
@@ -1412,6 +1414,7 @@ type MutationResolver interface {
 	AdminUpdateVideoLimits(ctx context.Context, input model.VideoLimitsInput) (*model.VideoSettings, error)
 	AdminSetVideoSuspended(ctx context.Context, suspended bool) (*model.VideoSettings, error)
 	AdminRemoveVideo(ctx context.Context, videoID string) (bool, error)
+	AdminRestoreVideo(ctx context.Context, videoID string) (bool, error)
 	AdminRequestReportedVideoPlayback(ctx context.Context, reportID string) (*model.VideoPlayback, error)
 }
 type NotificationResolver interface {
@@ -3976,6 +3979,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminRestoreCourseChatImage(childComplexity, args["mediaID"].(string)), true
+	case "Mutation.adminRestoreVideo":
+		if e.ComplexityRoot.Mutation.AdminRestoreVideo == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminRestoreVideo_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminRestoreVideo(childComplexity, args["videoID"].(string)), true
 	case "Mutation.adminSaveChatStamp":
 		if e.ComplexityRoot.Mutation.AdminSaveChatStamp == nil {
 			break
@@ -7961,6 +7975,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Video.ID(childComplexity), true
+	case "Video.restorableUntil":
+		if e.ComplexityRoot.Video.RestorableUntil == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Video.RestorableUntil(childComplexity), true
 	case "Video.retentionDays":
 		if e.ComplexityRoot.Video.RetentionDays == nil {
 			break
@@ -10084,6 +10104,8 @@ func (ec *executionContext) childFields_Video(ctx context.Context, field graphql
 		return ec.fieldContext_Video_retentionDays(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_Video_createdAt(ctx, field)
+	case "restorableUntil":
+		return ec.fieldContext_Video_restorableUntil(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Video", field.Name)
 }
@@ -10699,6 +10721,20 @@ func (ec *executionContext) field_Mutation_adminRestoreCourseChatImage_args(ctx 
 		return nil, err
 	}
 	args["mediaID"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_adminRestoreVideo_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "videoID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["videoID"] = arg0
 	return args, nil
 }
 
@@ -29516,6 +29552,50 @@ func (ec *executionContext) fieldContext_Mutation_adminRemoveVideo(ctx context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_adminRestoreVideo(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_adminRestoreVideo(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AdminRestoreVideo(ctx, fc.Args["videoID"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_adminRestoreVideo(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_adminRestoreVideo_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_adminRequestReportedVideoPlayback(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40939,6 +41019,29 @@ func (ec *executionContext) fieldContext_Video_createdAt(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Video", field, false, false, "String")
 }
 
+func (ec *executionContext) _Video_restorableUntil(ctx context.Context, field graphql.CollectedField, obj *model.Video) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Video_restorableUntil(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RestorableUntil, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Video_restorableUntil(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Video", field, false, false, "String")
+}
+
 func (ec *executionContext) _VideoDailyStat_day(ctx context.Context, field graphql.CollectedField, obj *model.VideoDailyStat) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -48991,6 +49094,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "adminRestoreVideo":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_adminRestoreVideo(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "adminRequestReportedVideoPlayback":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_adminRequestReportedVideoPlayback(ctx, field)
@@ -52153,6 +52263,11 @@ func (ec *executionContext) _Video(ctx context.Context, sel ast.SelectionSet, ob
 		case "createdAt":
 			out.Values[i] = ec._Video_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "restorableUntil":
+			out.Values[i] = ec._Video_restorableUntil(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:

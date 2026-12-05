@@ -315,6 +315,8 @@ type View struct {
 	RetentionDays int
 	// ThumbnailURL は再生できる状態のときだけ入る。
 	ThumbnailURL string
+	// RestorableUntil は管理者が外した動画を元に戻せる期限。管理者が見るときだけ入る。
+	RestorableUntil *time.Time
 }
 
 // thumbnailURLTTL / thumbnailURLWindow はサムネイルの署名付きURLの寿命と丸めの幅。
@@ -346,6 +348,11 @@ func (s *Service) ViewOf(ctx context.Context, v *model.Video) (View, error) {
 		RetentionDays: p.RetentionDays,
 	}
 	admin := isAdmin(ctx)
+	if admin {
+		if until := view.restorableUntil(p); until != nil && until.After(now) {
+			view.RestorableUntil = until
+		}
+	}
 	// 処理中の間もサムネイルは見せる（サムネイルは受け入れで整えた画像で、作り直しの
 	// 対象は動画のファイルだけ）。何が投稿されたかが分かるようにするため。
 	showThumb := view.Status == model.VideoAvailable || view.Status == model.VideoProcessing ||

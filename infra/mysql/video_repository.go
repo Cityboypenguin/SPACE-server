@@ -193,6 +193,21 @@ func (r *MySQLVideoRepository) MarkVideoRemoved(ctx context.Context, mediaID int
 	return err
 }
 
+func (r *MySQLVideoRepository) RestoreAdminRemovedVideo(ctx context.Context, mediaID int64, removedAfter time.Time) (bool, error) {
+	// removed_at の条件で、実体の削除（ListVideosToPurge は removed_at < now - 猶予 を選ぶ）
+	// と重ならないものだけを戻す。削除の対象に選ばれた後に戻すと、ファイルの無い動画が
+	// 見えるようになってしまう。
+	res, err := extractDB(ctx, r.DB).ExecContext(ctx, `
+		UPDATE video_assets SET removed_at = NULL, removed_reason = NULL, removed_by = NULL
+		WHERE media_id = ? AND removed_reason = ? AND purged_at IS NULL AND removed_at >= ?`,
+		mediaID, string(model.VideoRemovedByAdmin), removedAfter.Unix())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 func (r *MySQLVideoRepository) ListVideosByPostIDs(ctx context.Context, postIDs []int64) (map[int64]*model.Video, error) {
 	return r.listByParent(ctx, postIDs, `
 		SELECT `+videoColumns+`, p.deleted_at IS NOT NULL, pv.post_id

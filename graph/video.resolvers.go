@@ -109,6 +109,25 @@ func (r *mutationResolver) AdminRemoveVideo(ctx context.Context, videoID string)
 	return true, nil
 }
 
+// AdminRestoreVideo is the resolver for the adminRestoreVideo field.
+func (r *mutationResolver) AdminRestoreVideo(ctx context.Context, videoID string) (bool, error) {
+	// AdminRemoveVideo と同じく、管理者かどうかを最初に確かめる。
+	if _, err := requireAdminAuth(ctx); err != nil {
+		return false, err
+	}
+	if r.VideoService == nil {
+		return false, fmt.Errorf("video is not configured")
+	}
+	id, err := decodeGraphID(ctx, videoIDKind, videoID)
+	if err != nil {
+		return false, fmt.Errorf("invalid video id")
+	}
+	if err := r.VideoService.AdminRestore(ctx, id); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // PresignedVideoUploadURL is the resolver for the presignedVideoUploadUrl field.
 func (r *queryResolver) PresignedVideoUploadURL(ctx context.Context) (*model.PresignedUploadURL, error) {
 	claims, err := requireAuth(ctx)

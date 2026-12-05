@@ -15,6 +15,9 @@ type VideoWriter interface {
 	AttachVideoToMessage(ctx context.Context, messageID, mediaID int64) error
 	// MarkVideoRemoved は動画を期限より前に見えなくする。既に外したものはそのまま。
 	MarkVideoRemoved(ctx context.Context, mediaID int64, reason model.VideoRemovedReason, by int64, at time.Time) error
+	// RestoreAdminRemovedVideo は管理者が外した動画を元に戻す。removedAfter より後に外され、
+	// 実体がまだ消えていないものだけが対象。戻したら true。
+	RestoreAdminRemovedVideo(ctx context.Context, mediaID int64, removedAfter time.Time) (bool, error)
 	// LockVideoQuota は上限の確かめと保存の間に、同じ利用者（global なら全員）の
 	// 動画の保存が割り込まないよう行ロックを取る。投稿・メッセージの保存と同じ
 	// トランザクションの中で呼ぶ（ロックはコミットかロールバックまで続く）。
