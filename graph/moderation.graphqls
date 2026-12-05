@@ -155,6 +155,14 @@ input ReportSearchFilter {
   # 通報した利用者。管理者の通報は含まない。
   reporterID: ID
   reporterKind: ReporterKind
+  # 通報された内容に画像・動画が含まれるものだけにする。メッセージ・質問・回答は通報の時点の
+  # 写しで、投稿は投稿に今付いている画像・動画で見る。
+  contains: ReportContains
+}
+
+enum ReportContains {
+  IMAGE
+  VIDEO
 }
 
 input CreateReportInput {

@@ -1,0 +1,117 @@
+# 保存されている画像・動画を、使われている場所ごとにまとめて見る管理画面（検閲用）。
+# DM の添付は含めない。
+
+extend type Query {
+  # 画像の一覧。新しい順。どこにも付いていない画像（差し替えた古いアイコンなど）は出ない。
+  adminListImages(
+    placement: MediaPlacement
+    uploaderID: ID
+    limit: Int = 24
+    offset: Int = 0
+  ): AdminCatalogImagePage!
+  # 動画の一覧。新しい順。ファイルを消し終えた動画は出ない。placement は POST・COMMUNITY_CHAT・COURSE_CHAT のどれか。
+  adminListVideos(
+    placement: MediaPlacement
+    uploaderID: ID
+    limit: Int = 24
+    offset: Int = 0
+  ): AdminCatalogVideoPage!
+  # 利用者の目から外した画像。外した順の新しいものから。授業内チャットで外したものも含む。
+  adminListRemovedImages(
+    placement: MediaPlacement
+    uploaderID: ID
+    limit: Int = 24
+    offset: Int = 0
+  ): AdminRemovedImagePage!
+}
+
+extend type Mutation {
+  # DM 以外に使われている画像を、利用者の目から外す（公開の停止）。ファイルは非公開の置き場へ移し、
+  # adminRestoreImage で元に戻せる。通報のない画像は30日後に完全に消える。
+  # アイコン・プロフィール画像は外すと未設定の表示になる。
+  adminRemoveImage(mediaID: ID!): Boolean!
+  # 外した画像を元の場所へ戻す。付いていた先や投稿者がもう無い、またはアイコンが別の画像に
+  # 変わっていればエラー。
+  adminRestoreImage(mediaID: ID!): Boolean!
+}
+
+enum MediaPlacement {
+  POST
+  COMMUNITY_CHAT
+  COURSE_CHAT
+  QUESTION
+  ANSWER
+  PROFILE_AVATAR
+  COMMUNITY_ICON
+}
+
+# 画像・動画が使われている場所。管理画面で開くための ID は、場所に応じて入る。
+type AdminMediaPlace {
+  placement: MediaPlacement!
+  # 授業名・コミュニティ名。投稿・プロフィール画像では null。
+  name: String
+  postID: ID
+  courseID: ID
+  communityID: ID
+  # 付いている投稿・メッセージが削除済み（画面には出ないが、ファイルは残っている）。
+  targetDeleted: Boolean!
+  # 通報するときの対象。画像・動画そのものではなく、付いている先（投稿・メッセージ・質問・回答・
+  # 利用者・コミュニティ）を通報する。createReport の targetType・targetID にそのまま渡せる。
+  reportTargetType: ReportTargetType!
+  reportTargetID: ID!
+  # 付いている先への通報の件数（対応済みも含む）。外した画像の一覧では 0。
+  reportCount: Int!
+}
+
+type AdminCatalogImage {
+  # 画像(media)のID。
+  ID: ID!
+  url: String!
+  width: Int
+  height: Int
+  place: AdminMediaPlace!
+  uploaderID: ID!
+  uploaderName: String!
+  uploaderAccountID: String!
+  createdAt: String!
+}
+
+type AdminCatalogVideo {
+  video: Video!
+  place: AdminMediaPlace!
+  uploaderID: ID!
+  uploaderName: String!
+  uploaderAccountID: String!
+}
+
+type AdminCatalogImagePage {
+  items: [AdminCatalogImage!]!
+  total: Int!
+}
+
+type AdminCatalogVideoPage {
+  items: [AdminCatalogVideo!]!
+  total: Int!
+}
+
+type AdminRemovedImage {
+  # 画像(media)のID。adminRestoreImage に渡す。
+  ID: ID!
+  url: String!
+  place: AdminMediaPlace!
+  uploaderID: ID!
+  uploaderName: String!
+  uploaderAccountID: String!
+  createdAt: String!
+  removedAt: String!
+  # 通報のために残している（メッセージ・質問・回答は通報の写しがこの画像を指している、
+  # 投稿・アイコンは付いていた先に通報がある）。残している間は自動で消えない。
+  reported: Boolean!
+  # 完全に消える日時。reported なら null。
+  expiresAt: String
+}
+
+type AdminRemovedImagePage {
+  items: [AdminRemovedImage!]!
+  total: Int!
+}

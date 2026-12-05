@@ -54,6 +54,36 @@ type ComplexityRoot struct {
 		ID        func(childComplexity int) int
 	}
 
+	AdminCatalogImage struct {
+		CreatedAt         func(childComplexity int) int
+		Height            func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Place             func(childComplexity int) int
+		URL               func(childComplexity int) int
+		UploaderAccountID func(childComplexity int) int
+		UploaderID        func(childComplexity int) int
+		UploaderName      func(childComplexity int) int
+		Width             func(childComplexity int) int
+	}
+
+	AdminCatalogImagePage struct {
+		Items func(childComplexity int) int
+		Total func(childComplexity int) int
+	}
+
+	AdminCatalogVideo struct {
+		Place             func(childComplexity int) int
+		UploaderAccountID func(childComplexity int) int
+		UploaderID        func(childComplexity int) int
+		UploaderName      func(childComplexity int) int
+		Video             func(childComplexity int) int
+	}
+
+	AdminCatalogVideoPage struct {
+		Items func(childComplexity int) int
+		Total func(childComplexity int) int
+	}
+
 	AdminCommunity struct {
 		Community func(childComplexity int) int
 		Owner     func(childComplexity int) int
@@ -84,6 +114,18 @@ type ComplexityRoot struct {
 		Total func(childComplexity int) int
 	}
 
+	AdminMediaPlace struct {
+		CommunityID      func(childComplexity int) int
+		CourseID         func(childComplexity int) int
+		Name             func(childComplexity int) int
+		Placement        func(childComplexity int) int
+		PostID           func(childComplexity int) int
+		ReportCount      func(childComplexity int) int
+		ReportTargetID   func(childComplexity int) int
+		ReportTargetType func(childComplexity int) int
+		TargetDeleted    func(childComplexity int) int
+	}
+
 	AdminRemovedCourseChatImage struct {
 		CourseName        func(childComplexity int) int
 		CreatedAt         func(childComplexity int) int
@@ -100,6 +142,24 @@ type ComplexityRoot struct {
 	}
 
 	AdminRemovedCourseChatImagePage struct {
+		Items func(childComplexity int) int
+		Total func(childComplexity int) int
+	}
+
+	AdminRemovedImage struct {
+		CreatedAt         func(childComplexity int) int
+		ExpiresAt         func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Place             func(childComplexity int) int
+		RemovedAt         func(childComplexity int) int
+		Reported          func(childComplexity int) int
+		URL               func(childComplexity int) int
+		UploaderAccountID func(childComplexity int) int
+		UploaderID        func(childComplexity int) int
+		UploaderName      func(childComplexity int) int
+	}
+
+	AdminRemovedImagePage struct {
 		Items func(childComplexity int) int
 		Total func(childComplexity int) int
 	}
@@ -572,12 +632,14 @@ type ComplexityRoot struct {
 		AdminDeleteQuestion                 func(childComplexity int, id string) int
 		AdminDeleteQuestionAddendum         func(childComplexity int, id string) int
 		AdminRegisterTimetableEntry         func(childComplexity int, userID string, courseID string) int
+		AdminRemoveImage                    func(childComplexity int, mediaID string) int
 		AdminRemoveTimetableEntry           func(childComplexity int, id string, userID string) int
 		AdminRemoveVideo                    func(childComplexity int, videoID string) int
 		AdminReorderChatStamps              func(childComplexity int, items []*model.ChatStampOrderInput, reaction bool) int
 		AdminRequestReportedVideoPlayback   func(childComplexity int, reportID string) int
 		AdminResolveCourseSyncReview        func(childComplexity int, id string, decision model.CourseSyncReviewDecision) int
 		AdminRestoreCourseChatImage         func(childComplexity int, mediaID string) int
+		AdminRestoreImage                   func(childComplexity int, mediaID string) int
 		AdminRestoreVideo                   func(childComplexity int, videoID string) int
 		AdminSaveChatStamp                  func(childComplexity int, input model.ChatStampInput) int
 		AdminSaveCommunityJoinStampSettings func(childComplexity int, welcomeIDs []string, greetingIDs []string) int
@@ -852,10 +914,13 @@ type ComplexityRoot struct {
 		AdminListCourseChatImages        func(childComplexity int, roomID *string, source *model.CourseChatImageSource, limit *int32, offset *int32) int
 		AdminListCourseYears             func(childComplexity int) int
 		AdminListCourses                 func(childComplexity int, year *int32, semester *string, dayOfWeek *string, keyword *string, sortBy *string, sortOrder *model.SortOrder, limit *int32, offset *int32) int
+		AdminListImages                  func(childComplexity int, placement *model.MediaPlacement, uploaderID *string, limit *int32, offset *int32) int
 		AdminListMediaMissingDimensions  func(childComplexity int, limit *int32, offset *int32) int
 		AdminListPosts                   func(childComplexity int, keyword *string, status *model.AdminPostStatus, limit *int32, offset *int32) int
 		AdminListRemovedCourseChatImages func(childComplexity int, roomID *string, source *model.CourseChatImageSource, limit *int32, offset *int32) int
+		AdminListRemovedImages           func(childComplexity int, placement *model.MediaPlacement, uploaderID *string, limit *int32, offset *int32) int
 		AdminListTerms                   func(childComplexity int, limit *int32, offset *int32) int
+		AdminListVideos                  func(childComplexity int, placement *model.MediaPlacement, uploaderID *string, limit *int32, offset *int32) int
 		AdminNGWordStats                 func(childComplexity int) int
 		AdminNGWords                     func(childComplexity int) int
 		AdminPreviewVideoRetention       func(childComplexity int, days int32) int
@@ -1361,6 +1426,8 @@ type MutationResolver interface {
 	SetMyTimetable(ctx context.Context, year int32, semester string, baselineEntryIDs []string, courseIDs []string) ([]*model.TimetableEntry, error)
 	UpdateCurrentSemester(ctx context.Context, year int32, semester string) (*model.CurrentSemester, error)
 	ReportMediaDimensions(ctx context.Context, mediaID string, width int32, height int32) (bool, error)
+	AdminRemoveImage(ctx context.Context, mediaID string) (bool, error)
+	AdminRestoreImage(ctx context.Context, mediaID string) (bool, error)
 	FreezeUser(ctx context.Context, id string) (bool, error)
 	UnfreezeUser(ctx context.Context, id string) (bool, error)
 	CreateReport(ctx context.Context, input model.CreateReportInput) (*model.UserReport, error)
@@ -1514,6 +1581,9 @@ type QueryResolver interface {
 	PresignedCommunityIconUploadURL(ctx context.Context, contentType string) (*model.PresignedUploadURL, error)
 	PresignedTermsDocumentUploadURL(ctx context.Context) (*model.PresignedUploadURL, error)
 	AdminListMediaMissingDimensions(ctx context.Context, limit *int32, offset *int32) ([]*model.Media, error)
+	AdminListImages(ctx context.Context, placement *model.MediaPlacement, uploaderID *string, limit *int32, offset *int32) (*model.AdminCatalogImagePage, error)
+	AdminListVideos(ctx context.Context, placement *model.MediaPlacement, uploaderID *string, limit *int32, offset *int32) (*model.AdminCatalogVideoPage, error)
+	AdminListRemovedImages(ctx context.Context, placement *model.MediaPlacement, uploaderID *string, limit *int32, offset *int32) (*model.AdminRemovedImagePage, error)
 	SearchReports(ctx context.Context, filter *model.ReportSearchFilter, limit *int32, offset *int32) (*model.ReportPage, error)
 	GetReport(ctx context.Context, id string) (*model.UserReport, error)
 	ReportNotificationRecipients(ctx context.Context) ([]*model.ReportNotificationRecipient, error)
@@ -1644,6 +1714,118 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Addendum.ID(childComplexity), true
 
+	case "AdminCatalogImage.createdAt":
+		if e.ComplexityRoot.AdminCatalogImage.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.CreatedAt(childComplexity), true
+	case "AdminCatalogImage.height":
+		if e.ComplexityRoot.AdminCatalogImage.Height == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.Height(childComplexity), true
+	case "AdminCatalogImage.ID":
+		if e.ComplexityRoot.AdminCatalogImage.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.ID(childComplexity), true
+	case "AdminCatalogImage.place":
+		if e.ComplexityRoot.AdminCatalogImage.Place == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.Place(childComplexity), true
+	case "AdminCatalogImage.url":
+		if e.ComplexityRoot.AdminCatalogImage.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.URL(childComplexity), true
+	case "AdminCatalogImage.uploaderAccountID":
+		if e.ComplexityRoot.AdminCatalogImage.UploaderAccountID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.UploaderAccountID(childComplexity), true
+	case "AdminCatalogImage.uploaderID":
+		if e.ComplexityRoot.AdminCatalogImage.UploaderID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.UploaderID(childComplexity), true
+	case "AdminCatalogImage.uploaderName":
+		if e.ComplexityRoot.AdminCatalogImage.UploaderName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.UploaderName(childComplexity), true
+	case "AdminCatalogImage.width":
+		if e.ComplexityRoot.AdminCatalogImage.Width == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImage.Width(childComplexity), true
+
+	case "AdminCatalogImagePage.items":
+		if e.ComplexityRoot.AdminCatalogImagePage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImagePage.Items(childComplexity), true
+	case "AdminCatalogImagePage.total":
+		if e.ComplexityRoot.AdminCatalogImagePage.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogImagePage.Total(childComplexity), true
+
+	case "AdminCatalogVideo.place":
+		if e.ComplexityRoot.AdminCatalogVideo.Place == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogVideo.Place(childComplexity), true
+	case "AdminCatalogVideo.uploaderAccountID":
+		if e.ComplexityRoot.AdminCatalogVideo.UploaderAccountID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogVideo.UploaderAccountID(childComplexity), true
+	case "AdminCatalogVideo.uploaderID":
+		if e.ComplexityRoot.AdminCatalogVideo.UploaderID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogVideo.UploaderID(childComplexity), true
+	case "AdminCatalogVideo.uploaderName":
+		if e.ComplexityRoot.AdminCatalogVideo.UploaderName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogVideo.UploaderName(childComplexity), true
+	case "AdminCatalogVideo.video":
+		if e.ComplexityRoot.AdminCatalogVideo.Video == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogVideo.Video(childComplexity), true
+
+	case "AdminCatalogVideoPage.items":
+		if e.ComplexityRoot.AdminCatalogVideoPage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogVideoPage.Items(childComplexity), true
+	case "AdminCatalogVideoPage.total":
+		if e.ComplexityRoot.AdminCatalogVideoPage.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminCatalogVideoPage.Total(childComplexity), true
+
 	case "AdminCommunity.community":
 		if e.ComplexityRoot.AdminCommunity.Community == nil {
 			break
@@ -1756,6 +1938,61 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AdminCourseChatImagePage.Total(childComplexity), true
 
+	case "AdminMediaPlace.communityID":
+		if e.ComplexityRoot.AdminMediaPlace.CommunityID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.CommunityID(childComplexity), true
+	case "AdminMediaPlace.courseID":
+		if e.ComplexityRoot.AdminMediaPlace.CourseID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.CourseID(childComplexity), true
+	case "AdminMediaPlace.name":
+		if e.ComplexityRoot.AdminMediaPlace.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.Name(childComplexity), true
+	case "AdminMediaPlace.placement":
+		if e.ComplexityRoot.AdminMediaPlace.Placement == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.Placement(childComplexity), true
+	case "AdminMediaPlace.postID":
+		if e.ComplexityRoot.AdminMediaPlace.PostID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.PostID(childComplexity), true
+	case "AdminMediaPlace.reportCount":
+		if e.ComplexityRoot.AdminMediaPlace.ReportCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.ReportCount(childComplexity), true
+	case "AdminMediaPlace.reportTargetID":
+		if e.ComplexityRoot.AdminMediaPlace.ReportTargetID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.ReportTargetID(childComplexity), true
+	case "AdminMediaPlace.reportTargetType":
+		if e.ComplexityRoot.AdminMediaPlace.ReportTargetType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.ReportTargetType(childComplexity), true
+	case "AdminMediaPlace.targetDeleted":
+		if e.ComplexityRoot.AdminMediaPlace.TargetDeleted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminMediaPlace.TargetDeleted(childComplexity), true
+
 	case "AdminRemovedCourseChatImage.courseName":
 		if e.ComplexityRoot.AdminRemovedCourseChatImage.CourseName == nil {
 			break
@@ -1841,6 +2078,80 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AdminRemovedCourseChatImagePage.Total(childComplexity), true
+
+	case "AdminRemovedImage.createdAt":
+		if e.ComplexityRoot.AdminRemovedImage.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.CreatedAt(childComplexity), true
+	case "AdminRemovedImage.expiresAt":
+		if e.ComplexityRoot.AdminRemovedImage.ExpiresAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.ExpiresAt(childComplexity), true
+	case "AdminRemovedImage.ID":
+		if e.ComplexityRoot.AdminRemovedImage.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.ID(childComplexity), true
+	case "AdminRemovedImage.place":
+		if e.ComplexityRoot.AdminRemovedImage.Place == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.Place(childComplexity), true
+	case "AdminRemovedImage.removedAt":
+		if e.ComplexityRoot.AdminRemovedImage.RemovedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.RemovedAt(childComplexity), true
+	case "AdminRemovedImage.reported":
+		if e.ComplexityRoot.AdminRemovedImage.Reported == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.Reported(childComplexity), true
+	case "AdminRemovedImage.url":
+		if e.ComplexityRoot.AdminRemovedImage.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.URL(childComplexity), true
+	case "AdminRemovedImage.uploaderAccountID":
+		if e.ComplexityRoot.AdminRemovedImage.UploaderAccountID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.UploaderAccountID(childComplexity), true
+	case "AdminRemovedImage.uploaderID":
+		if e.ComplexityRoot.AdminRemovedImage.UploaderID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.UploaderID(childComplexity), true
+	case "AdminRemovedImage.uploaderName":
+		if e.ComplexityRoot.AdminRemovedImage.UploaderName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImage.UploaderName(childComplexity), true
+
+	case "AdminRemovedImagePage.items":
+		if e.ComplexityRoot.AdminRemovedImagePage.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImagePage.Items(childComplexity), true
+	case "AdminRemovedImagePage.total":
+		if e.ComplexityRoot.AdminRemovedImagePage.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AdminRemovedImagePage.Total(childComplexity), true
 
 	case "Administrator.createdAt":
 		if e.ComplexityRoot.Administrator.CreatedAt == nil {
@@ -3913,6 +4224,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminRegisterTimetableEntry(childComplexity, args["userID"].(string), args["courseID"].(string)), true
+	case "Mutation.adminRemoveImage":
+		if e.ComplexityRoot.Mutation.AdminRemoveImage == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminRemoveImage_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminRemoveImage(childComplexity, args["mediaID"].(string)), true
 	case "Mutation.adminRemoveTimetableEntry":
 		if e.ComplexityRoot.Mutation.AdminRemoveTimetableEntry == nil {
 			break
@@ -3979,6 +4301,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminRestoreCourseChatImage(childComplexity, args["mediaID"].(string)), true
+	case "Mutation.adminRestoreImage":
+		if e.ComplexityRoot.Mutation.AdminRestoreImage == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminRestoreImage_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminRestoreImage(childComplexity, args["mediaID"].(string)), true
 	case "Mutation.adminRestoreVideo":
 		if e.ComplexityRoot.Mutation.AdminRestoreVideo == nil {
 			break
@@ -5969,6 +6302,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminListCourses(childComplexity, args["year"].(*int32), args["semester"].(*string), args["dayOfWeek"].(*string), args["keyword"].(*string), args["sortBy"].(*string), args["sortOrder"].(*model.SortOrder), args["limit"].(*int32), args["offset"].(*int32)), true
+	case "Query.adminListImages":
+		if e.ComplexityRoot.Query.AdminListImages == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminListImages_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminListImages(childComplexity, args["placement"].(*model.MediaPlacement), args["uploaderID"].(*string), args["limit"].(*int32), args["offset"].(*int32)), true
 	case "Query.adminListMediaMissingDimensions":
 		if e.ComplexityRoot.Query.AdminListMediaMissingDimensions == nil {
 			break
@@ -6002,6 +6346,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminListRemovedCourseChatImages(childComplexity, args["roomID"].(*string), args["source"].(*model.CourseChatImageSource), args["limit"].(*int32), args["offset"].(*int32)), true
+	case "Query.adminListRemovedImages":
+		if e.ComplexityRoot.Query.AdminListRemovedImages == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminListRemovedImages_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminListRemovedImages(childComplexity, args["placement"].(*model.MediaPlacement), args["uploaderID"].(*string), args["limit"].(*int32), args["offset"].(*int32)), true
 	case "Query.adminListTerms":
 		if e.ComplexityRoot.Query.AdminListTerms == nil {
 			break
@@ -6013,6 +6368,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminListTerms(childComplexity, args["limit"].(*int32), args["offset"].(*int32)), true
+	case "Query.adminListVideos":
+		if e.ComplexityRoot.Query.AdminListVideos == nil {
+			break
+		}
+
+		args, err := ec.field_Query_adminListVideos_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AdminListVideos(childComplexity, args["placement"].(*model.MediaPlacement), args["uploaderID"].(*string), args["limit"].(*int32), args["offset"].(*int32)), true
 	case "Query.adminNGWordStats":
 		if e.ComplexityRoot.Query.AdminNGWordStats == nil {
 			break
@@ -8356,7 +8722,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "admin.graphqls" "announcement.graphqls" "chat.graphqls" "chat_stamps.graphqls" "classroom.graphqls" "community.graphqls" "community_invitations.graphqls" "course.graphqls" "media.graphqls" "moderation.graphqls" "notification.graphqls" "post.graphqls" "schema.graphqls" "terms.graphqls" "threads.graphqls" "user.graphqls" "video.graphqls"
+//go:embed "admin.graphqls" "announcement.graphqls" "chat.graphqls" "chat_stamps.graphqls" "classroom.graphqls" "community.graphqls" "community_invitations.graphqls" "course.graphqls" "media.graphqls" "media_catalog.graphqls" "moderation.graphqls" "notification.graphqls" "post.graphqls" "schema.graphqls" "terms.graphqls" "threads.graphqls" "user.graphqls" "video.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -8377,6 +8743,7 @@ var sources = []*ast.Source{
 	{Name: "community_invitations.graphqls", Input: sourceData("community_invitations.graphqls"), BuiltIn: false},
 	{Name: "course.graphqls", Input: sourceData("course.graphqls"), BuiltIn: false},
 	{Name: "media.graphqls", Input: sourceData("media.graphqls"), BuiltIn: false},
+	{Name: "media_catalog.graphqls", Input: sourceData("media_catalog.graphqls"), BuiltIn: false},
 	{Name: "moderation.graphqls", Input: sourceData("moderation.graphqls"), BuiltIn: false},
 	{Name: "notification.graphqls", Input: sourceData("notification.graphqls"), BuiltIn: false},
 	{Name: "post.graphqls", Input: sourceData("post.graphqls"), BuiltIn: false},
@@ -8402,6 +8769,66 @@ func (ec *executionContext) childFields_Addendum(ctx context.Context, field grap
 		return ec.fieldContext_Addendum_createdAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Addendum", field.Name)
+}
+
+func (ec *executionContext) childFields_AdminCatalogImage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "ID":
+		return ec.fieldContext_AdminCatalogImage_ID(ctx, field)
+	case "url":
+		return ec.fieldContext_AdminCatalogImage_url(ctx, field)
+	case "width":
+		return ec.fieldContext_AdminCatalogImage_width(ctx, field)
+	case "height":
+		return ec.fieldContext_AdminCatalogImage_height(ctx, field)
+	case "place":
+		return ec.fieldContext_AdminCatalogImage_place(ctx, field)
+	case "uploaderID":
+		return ec.fieldContext_AdminCatalogImage_uploaderID(ctx, field)
+	case "uploaderName":
+		return ec.fieldContext_AdminCatalogImage_uploaderName(ctx, field)
+	case "uploaderAccountID":
+		return ec.fieldContext_AdminCatalogImage_uploaderAccountID(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_AdminCatalogImage_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AdminCatalogImage", field.Name)
+}
+
+func (ec *executionContext) childFields_AdminCatalogImagePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_AdminCatalogImagePage_items(ctx, field)
+	case "total":
+		return ec.fieldContext_AdminCatalogImagePage_total(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AdminCatalogImagePage", field.Name)
+}
+
+func (ec *executionContext) childFields_AdminCatalogVideo(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "video":
+		return ec.fieldContext_AdminCatalogVideo_video(ctx, field)
+	case "place":
+		return ec.fieldContext_AdminCatalogVideo_place(ctx, field)
+	case "uploaderID":
+		return ec.fieldContext_AdminCatalogVideo_uploaderID(ctx, field)
+	case "uploaderName":
+		return ec.fieldContext_AdminCatalogVideo_uploaderName(ctx, field)
+	case "uploaderAccountID":
+		return ec.fieldContext_AdminCatalogVideo_uploaderAccountID(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AdminCatalogVideo", field.Name)
+}
+
+func (ec *executionContext) childFields_AdminCatalogVideoPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_AdminCatalogVideoPage_items(ctx, field)
+	case "total":
+		return ec.fieldContext_AdminCatalogVideoPage_total(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AdminCatalogVideoPage", field.Name)
 }
 
 func (ec *executionContext) childFields_AdminCommunity(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -8464,6 +8891,30 @@ func (ec *executionContext) childFields_AdminCourseChatImagePage(ctx context.Con
 	return nil, fmt.Errorf("no field named %q was found under type AdminCourseChatImagePage", field.Name)
 }
 
+func (ec *executionContext) childFields_AdminMediaPlace(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "placement":
+		return ec.fieldContext_AdminMediaPlace_placement(ctx, field)
+	case "name":
+		return ec.fieldContext_AdminMediaPlace_name(ctx, field)
+	case "postID":
+		return ec.fieldContext_AdminMediaPlace_postID(ctx, field)
+	case "courseID":
+		return ec.fieldContext_AdminMediaPlace_courseID(ctx, field)
+	case "communityID":
+		return ec.fieldContext_AdminMediaPlace_communityID(ctx, field)
+	case "targetDeleted":
+		return ec.fieldContext_AdminMediaPlace_targetDeleted(ctx, field)
+	case "reportTargetType":
+		return ec.fieldContext_AdminMediaPlace_reportTargetType(ctx, field)
+	case "reportTargetID":
+		return ec.fieldContext_AdminMediaPlace_reportTargetID(ctx, field)
+	case "reportCount":
+		return ec.fieldContext_AdminMediaPlace_reportCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AdminMediaPlace", field.Name)
+}
+
 func (ec *executionContext) childFields_AdminRemovedCourseChatImage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "ID":
@@ -8502,6 +8953,42 @@ func (ec *executionContext) childFields_AdminRemovedCourseChatImagePage(ctx cont
 		return ec.fieldContext_AdminRemovedCourseChatImagePage_total(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AdminRemovedCourseChatImagePage", field.Name)
+}
+
+func (ec *executionContext) childFields_AdminRemovedImage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "ID":
+		return ec.fieldContext_AdminRemovedImage_ID(ctx, field)
+	case "url":
+		return ec.fieldContext_AdminRemovedImage_url(ctx, field)
+	case "place":
+		return ec.fieldContext_AdminRemovedImage_place(ctx, field)
+	case "uploaderID":
+		return ec.fieldContext_AdminRemovedImage_uploaderID(ctx, field)
+	case "uploaderName":
+		return ec.fieldContext_AdminRemovedImage_uploaderName(ctx, field)
+	case "uploaderAccountID":
+		return ec.fieldContext_AdminRemovedImage_uploaderAccountID(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_AdminRemovedImage_createdAt(ctx, field)
+	case "removedAt":
+		return ec.fieldContext_AdminRemovedImage_removedAt(ctx, field)
+	case "reported":
+		return ec.fieldContext_AdminRemovedImage_reported(ctx, field)
+	case "expiresAt":
+		return ec.fieldContext_AdminRemovedImage_expiresAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AdminRemovedImage", field.Name)
+}
+
+func (ec *executionContext) childFields_AdminRemovedImagePage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "items":
+		return ec.fieldContext_AdminRemovedImagePage_items(ctx, field)
+	case "total":
+		return ec.fieldContext_AdminRemovedImagePage_total(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AdminRemovedImagePage", field.Name)
 }
 
 func (ec *executionContext) childFields_Administrator(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -10616,6 +11103,20 @@ func (ec *executionContext) field_Mutation_adminRegisterTimetableEntry_args(ctx 
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_adminRemoveImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "mediaID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["mediaID"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_adminRemoveTimetableEntry_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -10711,6 +11212,20 @@ func (ec *executionContext) field_Mutation_adminResolveCourseSyncReview_args(ctx
 }
 
 func (ec *executionContext) field_Mutation_adminRestoreCourseChatImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "mediaID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["mediaID"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_adminRestoreImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "mediaID",
@@ -13432,6 +13947,44 @@ func (ec *executionContext) field_Query_adminListCourses_args(ctx context.Contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Query_adminListImages_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "placement",
+		func(ctx context.Context, v any) (*model.MediaPlacement, error) {
+			return ec.unmarshalOMediaPlacement2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaPlacement(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["placement"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "uploaderID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["uploaderID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
+
 func (ec *executionContext) field_Query_adminListMediaMissingDimensions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -13530,6 +14083,44 @@ func (ec *executionContext) field_Query_adminListRemovedCourseChatImages_args(ct
 	return args, nil
 }
 
+func (ec *executionContext) field_Query_adminListRemovedImages_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "placement",
+		func(ctx context.Context, v any) (*model.MediaPlacement, error) {
+			return ec.unmarshalOMediaPlacement2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaPlacement(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["placement"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "uploaderID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["uploaderID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
+	return args, nil
+}
+
 func (ec *executionContext) field_Query_adminListTerms_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -13549,6 +14140,44 @@ func (ec *executionContext) field_Query_adminListTerms_args(ctx context.Context,
 		return nil, err
 	}
 	args["offset"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_adminListVideos_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "placement",
+		func(ctx context.Context, v any) (*model.MediaPlacement, error) {
+			return ec.unmarshalOMediaPlacement2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaPlacement(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["placement"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "uploaderID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["uploaderID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg3
 	return args, nil
 }
 
@@ -15485,6 +16114,465 @@ func (ec *executionContext) fieldContext_Addendum_createdAt(_ context.Context, f
 	return graphql.NewScalarFieldContext("Addendum", field, false, false, "String")
 }
 
+func (ec *executionContext) _AdminCatalogImage_ID(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_ID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_ID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImage", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminCatalogImage_url(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_url(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.URL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminCatalogImage_width(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_width(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Width, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int32) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint32(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_width(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _AdminCatalogImage_height(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_height(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Height, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int32) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint32(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_height(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _AdminCatalogImage_place(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_place(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Place, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AdminMediaPlace) graphql.Marshaler {
+			return ec.marshalNAdminMediaPlace2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminMediaPlace(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_place(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AdminCatalogImage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminMediaPlace(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AdminCatalogImage_uploaderID(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_uploaderID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_uploaderID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImage", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminCatalogImage_uploaderName(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_uploaderName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_uploaderName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminCatalogImage_uploaderAccountID(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_uploaderAccountID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderAccountID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_uploaderAccountID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminCatalogImage_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImage_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImage_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminCatalogImagePage_items(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImagePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImagePage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AdminCatalogImage) graphql.Marshaler {
+			return ec.marshalNAdminCatalogImage2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogImageᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImagePage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AdminCatalogImagePage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminCatalogImage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AdminCatalogImagePage_total(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogImagePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogImagePage_total(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Total, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogImagePage_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogImagePage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _AdminCatalogVideo_video(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogVideo) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogVideo_video(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Video, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Video) graphql.Marshaler {
+			return ec.marshalNVideo2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐVideo(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogVideo_video(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AdminCatalogVideo",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Video(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AdminCatalogVideo_place(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogVideo) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogVideo_place(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Place, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AdminMediaPlace) graphql.Marshaler {
+			return ec.marshalNAdminMediaPlace2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminMediaPlace(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogVideo_place(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AdminCatalogVideo",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminMediaPlace(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AdminCatalogVideo_uploaderID(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogVideo) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogVideo_uploaderID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogVideo_uploaderID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogVideo", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminCatalogVideo_uploaderName(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogVideo) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogVideo_uploaderName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogVideo_uploaderName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogVideo", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminCatalogVideo_uploaderAccountID(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogVideo) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogVideo_uploaderAccountID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderAccountID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogVideo_uploaderAccountID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogVideo", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminCatalogVideoPage_items(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogVideoPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogVideoPage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AdminCatalogVideo) graphql.Marshaler {
+			return ec.marshalNAdminCatalogVideo2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogVideoᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogVideoPage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AdminCatalogVideoPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminCatalogVideo(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AdminCatalogVideoPage_total(ctx context.Context, field graphql.CollectedField, obj *model.AdminCatalogVideoPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminCatalogVideoPage_total(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Total, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminCatalogVideoPage_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminCatalogVideoPage", field, false, false, "Int")
+}
+
 func (ec *executionContext) _AdminCommunity_community(ctx context.Context, field graphql.CollectedField, obj *model.AdminCommunity) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15935,6 +17023,213 @@ func (ec *executionContext) fieldContext_AdminCourseChatImagePage_total(_ contex
 	return graphql.NewScalarFieldContext("AdminCourseChatImagePage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _AdminMediaPlace_placement(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_placement(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Placement, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.MediaPlacement) graphql.Marshaler {
+			return ec.marshalNMediaPlacement2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaPlacement(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_placement(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "MediaPlacement")
+}
+
+func (ec *executionContext) _AdminMediaPlace_name(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminMediaPlace_postID(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_postID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PostID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_postID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminMediaPlace_courseID(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_courseID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CourseID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_courseID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminMediaPlace_communityID(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_communityID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CommunityID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_communityID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminMediaPlace_targetDeleted(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_targetDeleted(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TargetDeleted, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_targetDeleted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AdminMediaPlace_reportTargetType(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_reportTargetType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReportTargetType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.ReportTargetType) graphql.Marshaler {
+			return ec.marshalNReportTargetType2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReportTargetType(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_reportTargetType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "ReportTargetType")
+}
+
+func (ec *executionContext) _AdminMediaPlace_reportTargetID(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_reportTargetID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReportTargetID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_reportTargetID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminMediaPlace_reportCount(ctx context.Context, field graphql.CollectedField, obj *model.AdminMediaPlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminMediaPlace_reportCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReportCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminMediaPlace_reportCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminMediaPlace", field, false, false, "Int")
+}
+
 func (ec *executionContext) _AdminRemovedCourseChatImage_ID(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedCourseChatImage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -16264,6 +17559,300 @@ func (ec *executionContext) _AdminRemovedCourseChatImagePage_total(ctx context.C
 }
 func (ec *executionContext) fieldContext_AdminRemovedCourseChatImagePage_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AdminRemovedCourseChatImagePage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _AdminRemovedImage_ID(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_ID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_ID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminRemovedImage_url(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_url(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.URL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminRemovedImage_place(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_place(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Place, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AdminMediaPlace) graphql.Marshaler {
+			return ec.marshalNAdminMediaPlace2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminMediaPlace(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_place(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AdminRemovedImage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminMediaPlace(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AdminRemovedImage_uploaderID(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_uploaderID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_uploaderID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "ID")
+}
+
+func (ec *executionContext) _AdminRemovedImage_uploaderName(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_uploaderName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_uploaderName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminRemovedImage_uploaderAccountID(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_uploaderAccountID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploaderAccountID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_uploaderAccountID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminRemovedImage_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminRemovedImage_removedAt(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_removedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RemovedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_removedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminRemovedImage_reported(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_reported(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reported, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_reported(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AdminRemovedImage_expiresAt(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImage_expiresAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpiresAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImage_expiresAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AdminRemovedImagePage_items(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImagePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImagePage_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AdminRemovedImage) graphql.Marshaler {
+			return ec.marshalNAdminRemovedImage2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminRemovedImageᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImagePage_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AdminRemovedImagePage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminRemovedImage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AdminRemovedImagePage_total(ctx context.Context, field graphql.CollectedField, obj *model.AdminRemovedImagePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AdminRemovedImagePage_total(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Total, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AdminRemovedImagePage_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AdminRemovedImagePage", field, false, false, "Int")
 }
 
 func (ec *executionContext) _Administrator_ID(ctx context.Context, field graphql.CollectedField, obj *model.Administrator) (ret graphql.Marshaler) {
@@ -27316,6 +28905,94 @@ func (ec *executionContext) fieldContext_Mutation_reportMediaDimensions(ctx cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_adminRemoveImage(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_adminRemoveImage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AdminRemoveImage(ctx, fc.Args["mediaID"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_adminRemoveImage(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_adminRemoveImage_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_adminRestoreImage(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_adminRestoreImage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AdminRestoreImage(ctx, fc.Args["mediaID"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_adminRestoreImage(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_adminRestoreImage_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_freezeUser(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -34609,6 +36286,138 @@ func (ec *executionContext) fieldContext_Query_adminListMediaMissingDimensions(c
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_adminListMediaMissingDimensions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_adminListImages(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_adminListImages(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().AdminListImages(ctx, fc.Args["placement"].(*model.MediaPlacement), fc.Args["uploaderID"].(*string), fc.Args["limit"].(*int32), fc.Args["offset"].(*int32))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AdminCatalogImagePage) graphql.Marshaler {
+			return ec.marshalNAdminCatalogImagePage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogImagePage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_adminListImages(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminCatalogImagePage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_adminListImages_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_adminListVideos(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_adminListVideos(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().AdminListVideos(ctx, fc.Args["placement"].(*model.MediaPlacement), fc.Args["uploaderID"].(*string), fc.Args["limit"].(*int32), fc.Args["offset"].(*int32))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AdminCatalogVideoPage) graphql.Marshaler {
+			return ec.marshalNAdminCatalogVideoPage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogVideoPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_adminListVideos(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminCatalogVideoPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_adminListVideos_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_adminListRemovedImages(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_adminListRemovedImages(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().AdminListRemovedImages(ctx, fc.Args["placement"].(*model.MediaPlacement), fc.Args["uploaderID"].(*string), fc.Args["limit"].(*int32), fc.Args["offset"].(*int32))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AdminRemovedImagePage) graphql.Marshaler {
+			return ec.marshalNAdminRemovedImagePage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminRemovedImagePage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_adminListRemovedImages(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AdminRemovedImagePage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_adminListRemovedImages_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -44235,7 +46044,7 @@ func (ec *executionContext) unmarshalInputReportSearchFilter(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"status", "targetType", "reporterID", "reporterKind"}
+	fieldsInOrder := [...]string{"status", "targetType", "reporterID", "reporterKind", "contains"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -44270,6 +46079,13 @@ func (ec *executionContext) unmarshalInputReportSearchFilter(ctx context.Context
 				return it, err
 			}
 			it.ReporterKind = data
+		case "contains":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("contains"))
+			data, err := ec.unmarshalOReportContains2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReportContains(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Contains = data
 		}
 	}
 	return it, nil
@@ -44905,6 +46721,208 @@ func (ec *executionContext) _Addendum(ctx context.Context, sel ast.SelectionSet,
 	return out
 }
 
+var adminCatalogImageImplementors = []string{"AdminCatalogImage"}
+
+func (ec *executionContext) _AdminCatalogImage(ctx context.Context, sel ast.SelectionSet, obj *model.AdminCatalogImage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, adminCatalogImageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AdminCatalogImage")
+		case "ID":
+			out.Values[i] = ec._AdminCatalogImage_ID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "url":
+			out.Values[i] = ec._AdminCatalogImage_url(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "width":
+			out.Values[i] = ec._AdminCatalogImage_width(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "height":
+			out.Values[i] = ec._AdminCatalogImage_height(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "place":
+			out.Values[i] = ec._AdminCatalogImage_place(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderID":
+			out.Values[i] = ec._AdminCatalogImage_uploaderID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderName":
+			out.Values[i] = ec._AdminCatalogImage_uploaderName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderAccountID":
+			out.Values[i] = ec._AdminCatalogImage_uploaderAccountID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._AdminCatalogImage_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var adminCatalogImagePageImplementors = []string{"AdminCatalogImagePage"}
+
+func (ec *executionContext) _AdminCatalogImagePage(ctx context.Context, sel ast.SelectionSet, obj *model.AdminCatalogImagePage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, adminCatalogImagePageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AdminCatalogImagePage")
+		case "items":
+			out.Values[i] = ec._AdminCatalogImagePage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "total":
+			out.Values[i] = ec._AdminCatalogImagePage_total(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var adminCatalogVideoImplementors = []string{"AdminCatalogVideo"}
+
+func (ec *executionContext) _AdminCatalogVideo(ctx context.Context, sel ast.SelectionSet, obj *model.AdminCatalogVideo) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, adminCatalogVideoImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AdminCatalogVideo")
+		case "video":
+			out.Values[i] = ec._AdminCatalogVideo_video(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "place":
+			out.Values[i] = ec._AdminCatalogVideo_place(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderID":
+			out.Values[i] = ec._AdminCatalogVideo_uploaderID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderName":
+			out.Values[i] = ec._AdminCatalogVideo_uploaderName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderAccountID":
+			out.Values[i] = ec._AdminCatalogVideo_uploaderAccountID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var adminCatalogVideoPageImplementors = []string{"AdminCatalogVideoPage"}
+
+func (ec *executionContext) _AdminCatalogVideoPage(ctx context.Context, sel ast.SelectionSet, obj *model.AdminCatalogVideoPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, adminCatalogVideoPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AdminCatalogVideoPage")
+		case "items":
+			out.Values[i] = ec._AdminCatalogVideoPage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "total":
+			out.Values[i] = ec._AdminCatalogVideoPage_total(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var adminCommunityImplementors = []string{"AdminCommunity"}
 
 func (ec *executionContext) _AdminCommunity(ctx context.Context, sel ast.SelectionSet, obj *model.AdminCommunity) graphql.Marshaler {
@@ -45107,6 +47125,79 @@ func (ec *executionContext) _AdminCourseChatImagePage(ctx context.Context, sel a
 	return out
 }
 
+var adminMediaPlaceImplementors = []string{"AdminMediaPlace"}
+
+func (ec *executionContext) _AdminMediaPlace(ctx context.Context, sel ast.SelectionSet, obj *model.AdminMediaPlace) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, adminMediaPlaceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AdminMediaPlace")
+		case "placement":
+			out.Values[i] = ec._AdminMediaPlace_placement(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._AdminMediaPlace_name(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "postID":
+			out.Values[i] = ec._AdminMediaPlace_postID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "courseID":
+			out.Values[i] = ec._AdminMediaPlace_courseID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "communityID":
+			out.Values[i] = ec._AdminMediaPlace_communityID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "targetDeleted":
+			out.Values[i] = ec._AdminMediaPlace_targetDeleted(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reportTargetType":
+			out.Values[i] = ec._AdminMediaPlace_reportTargetType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reportTargetID":
+			out.Values[i] = ec._AdminMediaPlace_reportTargetID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reportCount":
+			out.Values[i] = ec._AdminMediaPlace_reportCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var adminRemovedCourseChatImageImplementors = []string{"AdminRemovedCourseChatImage"}
 
 func (ec *executionContext) _AdminRemovedCourseChatImage(ctx context.Context, sel ast.SelectionSet, obj *model.AdminRemovedCourseChatImage) graphql.Marshaler {
@@ -45213,6 +47304,122 @@ func (ec *executionContext) _AdminRemovedCourseChatImagePage(ctx context.Context
 			}
 		case "total":
 			out.Values[i] = ec._AdminRemovedCourseChatImagePage_total(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var adminRemovedImageImplementors = []string{"AdminRemovedImage"}
+
+func (ec *executionContext) _AdminRemovedImage(ctx context.Context, sel ast.SelectionSet, obj *model.AdminRemovedImage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, adminRemovedImageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AdminRemovedImage")
+		case "ID":
+			out.Values[i] = ec._AdminRemovedImage_ID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "url":
+			out.Values[i] = ec._AdminRemovedImage_url(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "place":
+			out.Values[i] = ec._AdminRemovedImage_place(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderID":
+			out.Values[i] = ec._AdminRemovedImage_uploaderID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderName":
+			out.Values[i] = ec._AdminRemovedImage_uploaderName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uploaderAccountID":
+			out.Values[i] = ec._AdminRemovedImage_uploaderAccountID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._AdminRemovedImage_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "removedAt":
+			out.Values[i] = ec._AdminRemovedImage_removedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reported":
+			out.Values[i] = ec._AdminRemovedImage_reported(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "expiresAt":
+			out.Values[i] = ec._AdminRemovedImage_expiresAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var adminRemovedImagePageImplementors = []string{"AdminRemovedImagePage"}
+
+func (ec *executionContext) _AdminRemovedImagePage(ctx context.Context, sel ast.SelectionSet, obj *model.AdminRemovedImagePage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, adminRemovedImagePageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AdminRemovedImagePage")
+		case "items":
+			out.Values[i] = ec._AdminRemovedImagePage_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "total":
+			out.Values[i] = ec._AdminRemovedImagePage_total(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -48723,6 +50930,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "adminRemoveImage":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_adminRemoveImage(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "adminRestoreImage":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_adminRestoreImage(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "freezeUser":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_freezeUser(ctx, field)
@@ -50451,6 +52672,24 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_adminListMediaMissingDimensions(ctx, field)
+				})
+		case "adminListImages":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_adminListImages(ctx, field)
+				})
+		case "adminListVideos":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_adminListVideos(ctx, field)
+				})
+		case "adminListRemovedImages":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_adminListRemovedImages(ctx, field)
 				})
 		case "searchReports":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -53016,6 +55255,70 @@ func (ec *executionContext) marshalNAddendum2ᚖgithubᚗcomᚋCityboypenguinᚋ
 	return ec._Addendum(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNAdminCatalogImage2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogImageᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.AdminCatalogImage) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAdminCatalogImage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogImage(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAdminCatalogImage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogImage(ctx context.Context, sel ast.SelectionSet, v *model.AdminCatalogImage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AdminCatalogImage!")
+		return graphql.Null
+	}
+	return ec._AdminCatalogImage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAdminCatalogImagePage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogImagePage(ctx context.Context, sel ast.SelectionSet, v *model.AdminCatalogImagePage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AdminCatalogImagePage!")
+		return graphql.Null
+	}
+	return ec._AdminCatalogImagePage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAdminCatalogVideo2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogVideoᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.AdminCatalogVideo) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAdminCatalogVideo2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogVideo(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAdminCatalogVideo2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogVideo(ctx context.Context, sel ast.SelectionSet, v *model.AdminCatalogVideo) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AdminCatalogVideo!")
+		return graphql.Null
+	}
+	return ec._AdminCatalogVideo(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAdminCatalogVideoPage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCatalogVideoPage(ctx context.Context, sel ast.SelectionSet, v *model.AdminCatalogVideoPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AdminCatalogVideoPage!")
+		return graphql.Null
+	}
+	return ec._AdminCatalogVideoPage(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNAdminCommunity2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminCommunityᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.AdminCommunity) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -53085,6 +55388,14 @@ func (ec *executionContext) unmarshalNAdminCreateCourseInput2githubᚗcomᚋCity
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNAdminMediaPlace2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminMediaPlace(ctx context.Context, sel ast.SelectionSet, v *model.AdminMediaPlace) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AdminMediaPlace!")
+		return graphql.Null
+	}
+	return ec._AdminMediaPlace(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNAdminRemovedCourseChatImage2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminRemovedCourseChatImageᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.AdminRemovedCourseChatImage) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -53115,6 +55426,38 @@ func (ec *executionContext) marshalNAdminRemovedCourseChatImagePage2ᚖgithubᚗ
 		return graphql.Null
 	}
 	return ec._AdminRemovedCourseChatImagePage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAdminRemovedImage2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminRemovedImageᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.AdminRemovedImage) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAdminRemovedImage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminRemovedImage(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAdminRemovedImage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminRemovedImage(ctx context.Context, sel ast.SelectionSet, v *model.AdminRemovedImage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AdminRemovedImage!")
+		return graphql.Null
+	}
+	return ec._AdminRemovedImage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAdminRemovedImagePage2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdminRemovedImagePage(ctx context.Context, sel ast.SelectionSet, v *model.AdminRemovedImagePage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AdminRemovedImagePage!")
+		return graphql.Null
+	}
+	return ec._AdminRemovedImagePage(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNAdministrator2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdministratorᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Administrator) graphql.Marshaler {
@@ -54109,6 +56452,16 @@ func (ec *executionContext) marshalNMedia2ᚖgithubᚗcomᚋCityboypenguinᚋSPA
 	return ec._Media(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNMediaPlacement2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaPlacement(ctx context.Context, v any) (model.MediaPlacement, error) {
+	var res model.MediaPlacement
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMediaPlacement2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaPlacement(ctx context.Context, sel ast.SelectionSet, v model.MediaPlacement) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNMediaUploadInput2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaUploadInput(ctx context.Context, v any) (*model.MediaUploadInput, error) {
 	res, err := ec.unmarshalInputMediaUploadInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
@@ -54995,6 +57348,14 @@ func (ec *executionContext) marshalNUserTimetableProfile2ᚖgithubᚗcomᚋCityb
 	return ec._UserTimetableProfile(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNVideo2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐVideo(ctx context.Context, sel ast.SelectionSet, v *model.Video) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Video!")
+		return graphql.Null
+	}
+	return ec._Video(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNVideoDailyStat2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐVideoDailyStatᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.VideoDailyStat) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -55490,6 +57851,22 @@ func (ec *executionContext) marshalOInt2ᚖint32(ctx context.Context, sel ast.Se
 	return res
 }
 
+func (ec *executionContext) unmarshalOMediaPlacement2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaPlacement(ctx context.Context, v any) (*model.MediaPlacement, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.MediaPlacement)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMediaPlacement2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaPlacement(ctx context.Context, sel ast.SelectionSet, v *model.MediaPlacement) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
 func (ec *executionContext) unmarshalOMediaUploadInput2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐMediaUploadInputᚄ(ctx context.Context, v any) ([]*model.MediaUploadInput, error) {
 	if v == nil {
 		return nil, nil
@@ -55547,6 +57924,22 @@ func (ec *executionContext) marshalOQuestion2ᚖgithubᚗcomᚋCityboypenguinᚋ
 		return graphql.Null
 	}
 	return ec._Question(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOReportContains2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReportContains(ctx context.Context, v any) (*model.ReportContains, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.ReportContains)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOReportContains2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReportContains(ctx context.Context, sel ast.SelectionSet, v *model.ReportContains) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOReportSearchFilter2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReportSearchFilter(ctx context.Context, v any) (*model.ReportSearchFilter, error) {

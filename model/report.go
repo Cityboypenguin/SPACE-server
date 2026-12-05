@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type ReportStatus string
 
@@ -126,4 +129,31 @@ type ReportSearchFilter struct {
 	// ReporterID は利用者の ID。管理者の通報は対象にしない。
 	ReporterID   *int64
 	ReporterKind *ReporterKind
+	// Contains は通報された内容に画像・動画が含まれるもので絞る。
+	Contains *ReportContains
+}
+
+// ReportContains は通報された内容に含まれるもの。
+//
+// メッセージ・質問・回答は通報の時点の写しで見る。投稿は写しに添付を持たないので、
+// 投稿に今付いている画像・動画で見る。
+type ReportContains string
+
+const (
+	ReportContainsImage ReportContains = "image"
+	ReportContainsVideo ReportContains = "video"
+)
+
+// MediaFlags は写しに画像・動画が含まれるか。写しが無ければどちらも false。
+func (c *ReportedContent) MediaFlags() (hasImage, hasVideo bool) {
+	if c == nil {
+		return false, false
+	}
+	// 添付（Media）は画像だけ。古い写しで種類が空のものも画像として数える。
+	for _, m := range c.Media {
+		if !strings.HasPrefix(m.ContentType, "video/") {
+			hasImage = true
+		}
+	}
+	return hasImage, c.Video != nil
 }

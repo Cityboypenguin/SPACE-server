@@ -20,6 +20,36 @@ type Addendum struct {
 	CreatedAt string `json:"createdAt"`
 }
 
+type AdminCatalogImage struct {
+	ID                string           `json:"ID"`
+	URL               string           `json:"url"`
+	Width             *int32           `json:"width,omitempty"`
+	Height            *int32           `json:"height,omitempty"`
+	Place             *AdminMediaPlace `json:"place"`
+	UploaderID        string           `json:"uploaderID"`
+	UploaderName      string           `json:"uploaderName"`
+	UploaderAccountID string           `json:"uploaderAccountID"`
+	CreatedAt         string           `json:"createdAt"`
+}
+
+type AdminCatalogImagePage struct {
+	Items []*AdminCatalogImage `json:"items"`
+	Total int32                `json:"total"`
+}
+
+type AdminCatalogVideo struct {
+	Video             *Video           `json:"video"`
+	Place             *AdminMediaPlace `json:"place"`
+	UploaderID        string           `json:"uploaderID"`
+	UploaderName      string           `json:"uploaderName"`
+	UploaderAccountID string           `json:"uploaderAccountID"`
+}
+
+type AdminCatalogVideoPage struct {
+	Items []*AdminCatalogVideo `json:"items"`
+	Total int32                `json:"total"`
+}
+
 type AdminCommunity struct {
 	Community *Community `json:"community"`
 	Owner     *User      `json:"owner,omitempty"`
@@ -59,6 +89,18 @@ type AdminCreateCourseInput struct {
 	Semester    string `json:"semester"`
 }
 
+type AdminMediaPlace struct {
+	Placement        MediaPlacement   `json:"placement"`
+	Name             *string          `json:"name,omitempty"`
+	PostID           *string          `json:"postID,omitempty"`
+	CourseID         *string          `json:"courseID,omitempty"`
+	CommunityID      *string          `json:"communityID,omitempty"`
+	TargetDeleted    bool             `json:"targetDeleted"`
+	ReportTargetType ReportTargetType `json:"reportTargetType"`
+	ReportTargetID   string           `json:"reportTargetID"`
+	ReportCount      int32            `json:"reportCount"`
+}
+
 type AdminRemovedCourseChatImage struct {
 	ID                string                `json:"ID"`
 	Source            CourseChatImageSource `json:"source"`
@@ -77,6 +119,24 @@ type AdminRemovedCourseChatImage struct {
 type AdminRemovedCourseChatImagePage struct {
 	Items []*AdminRemovedCourseChatImage `json:"items"`
 	Total int32                          `json:"total"`
+}
+
+type AdminRemovedImage struct {
+	ID                string           `json:"ID"`
+	URL               string           `json:"url"`
+	Place             *AdminMediaPlace `json:"place"`
+	UploaderID        string           `json:"uploaderID"`
+	UploaderName      string           `json:"uploaderName"`
+	UploaderAccountID string           `json:"uploaderAccountID"`
+	CreatedAt         string           `json:"createdAt"`
+	RemovedAt         string           `json:"removedAt"`
+	Reported          bool             `json:"reported"`
+	ExpiresAt         *string          `json:"expiresAt,omitempty"`
+}
+
+type AdminRemovedImagePage struct {
+	Items []*AdminRemovedImage `json:"items"`
+	Total int32                `json:"total"`
 }
 
 type Administrator struct {
@@ -832,6 +892,7 @@ type ReportSearchFilter struct {
 	TargetType   *ReportTargetType `json:"targetType,omitempty"`
 	ReporterID   *string           `json:"reporterID,omitempty"`
 	ReporterKind *ReporterKind     `json:"reporterKind,omitempty"`
+	Contains     *ReportContains   `json:"contains,omitempty"`
 }
 
 type ReportedContent struct {
@@ -1768,6 +1829,71 @@ func (e InquiryStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+type MediaPlacement string
+
+const (
+	MediaPlacementPost          MediaPlacement = "POST"
+	MediaPlacementCommunityChat MediaPlacement = "COMMUNITY_CHAT"
+	MediaPlacementCourseChat    MediaPlacement = "COURSE_CHAT"
+	MediaPlacementQuestion      MediaPlacement = "QUESTION"
+	MediaPlacementAnswer        MediaPlacement = "ANSWER"
+	MediaPlacementProfileAvatar MediaPlacement = "PROFILE_AVATAR"
+	MediaPlacementCommunityIcon MediaPlacement = "COMMUNITY_ICON"
+)
+
+var AllMediaPlacement = []MediaPlacement{
+	MediaPlacementPost,
+	MediaPlacementCommunityChat,
+	MediaPlacementCourseChat,
+	MediaPlacementQuestion,
+	MediaPlacementAnswer,
+	MediaPlacementProfileAvatar,
+	MediaPlacementCommunityIcon,
+}
+
+func (e MediaPlacement) IsValid() bool {
+	switch e {
+	case MediaPlacementPost, MediaPlacementCommunityChat, MediaPlacementCourseChat, MediaPlacementQuestion, MediaPlacementAnswer, MediaPlacementProfileAvatar, MediaPlacementCommunityIcon:
+		return true
+	}
+	return false
+}
+
+func (e MediaPlacement) String() string {
+	return string(e)
+}
+
+func (e *MediaPlacement) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MediaPlacement(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MediaPlacement", str)
+	}
+	return nil
+}
+
+func (e MediaPlacement) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MediaPlacement) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MediaPlacement) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 type NGWordMatchType string
 
 const (
@@ -1818,6 +1944,61 @@ func (e *NGWordMatchType) UnmarshalJSON(b []byte) error {
 }
 
 func (e NGWordMatchType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ReportContains string
+
+const (
+	ReportContainsImage ReportContains = "IMAGE"
+	ReportContainsVideo ReportContains = "VIDEO"
+)
+
+var AllReportContains = []ReportContains{
+	ReportContainsImage,
+	ReportContainsVideo,
+}
+
+func (e ReportContains) IsValid() bool {
+	switch e {
+	case ReportContainsImage, ReportContainsVideo:
+		return true
+	}
+	return false
+}
+
+func (e ReportContains) String() string {
+	return string(e)
+}
+
+func (e *ReportContains) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReportContains(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReportContains", str)
+	}
+	return nil
+}
+
+func (e ReportContains) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReportContains) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReportContains) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
