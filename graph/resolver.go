@@ -3,6 +3,7 @@ package graph
 import (
 	"context"
 	"github.com/Cityboypenguin/SPACE-server/usecase/chatstamp"
+	moderationusecase "github.com/Cityboypenguin/SPACE-server/usecase/moderation"
 	videousecase "github.com/Cityboypenguin/SPACE-server/usecase/video"
 	"sync/atomic"
 
@@ -93,6 +94,8 @@ type Resolver struct {
 	// URL は VideoService が保存期間に合わせた期限で作る。
 	VideoStorageRepository repository.StorageRepository
 	VideoService           *videousecase.Service
+	// Moderation は管理画面の「AI による判定」（docs/content-moderation.md）。
+	Moderation *moderationusecase.Admin
 	// ImageUploadRate は画像の署名付きアップロードURLの発行回数の制限。nil なら制限しない。
 	// 動画本体の URL は VideoService が別に数える。
 	ImageUploadRate       UploadRateLimiter

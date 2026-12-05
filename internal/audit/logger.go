@@ -107,3 +107,11 @@ func LogVideoPlaybackIssued(ctx context.Context, mediaID int64, parentKind strin
 		Str("ip", clientip.FromContext(ctx)).
 		Time("url_expires_at", expiresAt), ctx).Send()
 }
+
+// LogModerationSwitched records an administrator starting or stopping AI moderation for videos or images.
+func LogModerationSwitched(ctx context.Context, kind string, enabled bool) {
+	WithActor(logger.Log.Info().
+		Str("event", "moderation_switched").
+		Str("kind", kind).
+		Bool("enabled", enabled), ctx).Send()
+}

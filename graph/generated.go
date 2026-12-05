@@ -614,6 +614,22 @@ type ComplexityRoot struct {
 		ReactedByMe func(childComplexity int) int
 	}
 
+	ModerationKindStatus struct {
+		Enabled        func(childComplexity int) int
+		GaveUp         func(childComplexity int) int
+		Kind           func(childComplexity int) int
+		LastScannedAt  func(childComplexity int) int
+		Ready          func(childComplexity int) int
+		ScannedLast24h func(childComplexity int) int
+	}
+
+	ModerationStatus struct {
+		Configured   func(childComplexity int) int
+		Kinds        func(childComplexity int) int
+		ModelVersion func(childComplexity int) int
+		Reachable    func(childComplexity int) int
+	}
+
 	Mutation struct {
 		AcceptCommunityInvitation           func(childComplexity int, input model.CommunityInvitationReference) int
 		AddAnswerAddendum                   func(childComplexity int, answerID string, body string) int
@@ -643,6 +659,7 @@ type ComplexityRoot struct {
 		AdminRestoreVideo                   func(childComplexity int, videoID string) int
 		AdminSaveChatStamp                  func(childComplexity int, input model.ChatStampInput) int
 		AdminSaveCommunityJoinStampSettings func(childComplexity int, welcomeIDs []string, greetingIDs []string) int
+		AdminSetModerationEnabled           func(childComplexity int, kind model.ModerationMediaKind, enabled bool) int
 		AdminSetTimetableEntryColor         func(childComplexity int, id string, userID string, color model.TimetableEntryColor) int
 		AdminSetUserTimetable               func(childComplexity int, userID string, year int32, semester string, baselineEntryIDs []string, courseIDs []string) int
 		AdminSetVideoSuspended              func(childComplexity int, suspended bool) int
@@ -921,6 +938,7 @@ type ComplexityRoot struct {
 		AdminListRemovedImages           func(childComplexity int, placement *model.MediaPlacement, uploaderID *string, limit *int32, offset *int32) int
 		AdminListTerms                   func(childComplexity int, limit *int32, offset *int32) int
 		AdminListVideos                  func(childComplexity int, placement *model.MediaPlacement, uploaderID *string, limit *int32, offset *int32) int
+		AdminModerationStatus            func(childComplexity int) int
 		AdminNGWordStats                 func(childComplexity int) int
 		AdminNGWords                     func(childComplexity int) int
 		AdminPreviewVideoRetention       func(childComplexity int, days int32) int
@@ -1420,6 +1438,7 @@ type MutationResolver interface {
 	SendCommunityJoinGreeting(ctx context.Context, roomID string, stampID string) (*model.Message, error)
 	SkipCommunityJoinGreeting(ctx context.Context, roomID string) (bool, error)
 	AdminSaveCommunityJoinStampSettings(ctx context.Context, welcomeIDs []string, greetingIDs []string) (bool, error)
+	AdminSetModerationEnabled(ctx context.Context, kind model.ModerationMediaKind, enabled bool) (*model.ModerationStatus, error)
 	RegisterTimetableEntry(ctx context.Context, courseID string) (*model.TimetableEntry, error)
 	RemoveTimetableEntry(ctx context.Context, id string) (bool, error)
 	SetTimetableEntryColor(ctx context.Context, id string, color model.TimetableEntryColor) (*model.TimetableEntry, error)
@@ -1568,6 +1587,7 @@ type QueryResolver interface {
 	CommunityGreeting(ctx context.Context, roomID string) (*model.CommunityGreeting, error)
 	CommunityJoinGreeting(ctx context.Context, roomID string) ([]*model.ChatStamp, error)
 	AdminCommunityJoinStampSettings(ctx context.Context) (*model.CommunityJoinStampSettings, error)
+	AdminModerationStatus(ctx context.Context) (*model.ModerationStatus, error)
 	SearchCourses(ctx context.Context, dayOfWeek string, period int32, keyword *string, limit *int32, offset *int32) (*model.CoursePage, error)
 	MyTimetable(ctx context.Context, year *int32, semester *string) ([]*model.TimetableEntry, error)
 	UserTimetable(ctx context.Context, userID string, year *int32, semester *string) ([]*model.TimetableEntry, error)
@@ -4037,6 +4057,68 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MessageReaction.ReactedByMe(childComplexity), true
 
+	case "ModerationKindStatus.enabled":
+		if e.ComplexityRoot.ModerationKindStatus.Enabled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationKindStatus.Enabled(childComplexity), true
+	case "ModerationKindStatus.gaveUp":
+		if e.ComplexityRoot.ModerationKindStatus.GaveUp == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationKindStatus.GaveUp(childComplexity), true
+	case "ModerationKindStatus.kind":
+		if e.ComplexityRoot.ModerationKindStatus.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationKindStatus.Kind(childComplexity), true
+	case "ModerationKindStatus.lastScannedAt":
+		if e.ComplexityRoot.ModerationKindStatus.LastScannedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationKindStatus.LastScannedAt(childComplexity), true
+	case "ModerationKindStatus.ready":
+		if e.ComplexityRoot.ModerationKindStatus.Ready == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationKindStatus.Ready(childComplexity), true
+	case "ModerationKindStatus.scannedLast24h":
+		if e.ComplexityRoot.ModerationKindStatus.ScannedLast24h == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationKindStatus.ScannedLast24h(childComplexity), true
+
+	case "ModerationStatus.configured":
+		if e.ComplexityRoot.ModerationStatus.Configured == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationStatus.Configured(childComplexity), true
+	case "ModerationStatus.kinds":
+		if e.ComplexityRoot.ModerationStatus.Kinds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationStatus.Kinds(childComplexity), true
+	case "ModerationStatus.modelVersion":
+		if e.ComplexityRoot.ModerationStatus.ModelVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationStatus.ModelVersion(childComplexity), true
+	case "ModerationStatus.reachable":
+		if e.ComplexityRoot.ModerationStatus.Reachable == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModerationStatus.Reachable(childComplexity), true
+
 	case "Mutation.acceptCommunityInvitation":
 		if e.ComplexityRoot.Mutation.AcceptCommunityInvitation == nil {
 			break
@@ -4345,6 +4427,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AdminSaveCommunityJoinStampSettings(childComplexity, args["welcomeIDs"].([]string), args["greetingIDs"].([]string)), true
+	case "Mutation.adminSetModerationEnabled":
+		if e.ComplexityRoot.Mutation.AdminSetModerationEnabled == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_adminSetModerationEnabled_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AdminSetModerationEnabled(childComplexity, args["kind"].(model.ModerationMediaKind), args["enabled"].(bool)), true
 	case "Mutation.adminSetTimetableEntryColor":
 		if e.ComplexityRoot.Mutation.AdminSetTimetableEntryColor == nil {
 			break
@@ -6379,6 +6472,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AdminListVideos(childComplexity, args["placement"].(*model.MediaPlacement), args["uploaderID"].(*string), args["limit"].(*int32), args["offset"].(*int32)), true
+	case "Query.adminModerationStatus":
+		if e.ComplexityRoot.Query.AdminModerationStatus == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.AdminModerationStatus(childComplexity), true
 	case "Query.adminNGWordStats":
 		if e.ComplexityRoot.Query.AdminNGWordStats == nil {
 			break
@@ -8722,7 +8821,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "admin.graphqls" "announcement.graphqls" "chat.graphqls" "chat_stamps.graphqls" "classroom.graphqls" "community.graphqls" "community_invitations.graphqls" "course.graphqls" "media.graphqls" "media_catalog.graphqls" "moderation.graphqls" "notification.graphqls" "post.graphqls" "schema.graphqls" "terms.graphqls" "threads.graphqls" "user.graphqls" "video.graphqls"
+//go:embed "admin.graphqls" "announcement.graphqls" "chat.graphqls" "chat_stamps.graphqls" "classroom.graphqls" "community.graphqls" "community_invitations.graphqls" "content_moderation.graphqls" "course.graphqls" "media.graphqls" "media_catalog.graphqls" "moderation.graphqls" "notification.graphqls" "post.graphqls" "schema.graphqls" "terms.graphqls" "threads.graphqls" "user.graphqls" "video.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -8741,6 +8840,7 @@ var sources = []*ast.Source{
 	{Name: "classroom.graphqls", Input: sourceData("classroom.graphqls"), BuiltIn: false},
 	{Name: "community.graphqls", Input: sourceData("community.graphqls"), BuiltIn: false},
 	{Name: "community_invitations.graphqls", Input: sourceData("community_invitations.graphqls"), BuiltIn: false},
+	{Name: "content_moderation.graphqls", Input: sourceData("content_moderation.graphqls"), BuiltIn: false},
 	{Name: "course.graphqls", Input: sourceData("course.graphqls"), BuiltIn: false},
 	{Name: "media.graphqls", Input: sourceData("media.graphqls"), BuiltIn: false},
 	{Name: "media_catalog.graphqls", Input: sourceData("media_catalog.graphqls"), BuiltIn: false},
@@ -9889,6 +9989,38 @@ func (ec *executionContext) childFields_MessageReaction(ctx context.Context, fie
 		return ec.fieldContext_MessageReaction_reactedByMe(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MessageReaction", field.Name)
+}
+
+func (ec *executionContext) childFields_ModerationKindStatus(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_ModerationKindStatus_kind(ctx, field)
+	case "enabled":
+		return ec.fieldContext_ModerationKindStatus_enabled(ctx, field)
+	case "ready":
+		return ec.fieldContext_ModerationKindStatus_ready(ctx, field)
+	case "scannedLast24h":
+		return ec.fieldContext_ModerationKindStatus_scannedLast24h(ctx, field)
+	case "gaveUp":
+		return ec.fieldContext_ModerationKindStatus_gaveUp(ctx, field)
+	case "lastScannedAt":
+		return ec.fieldContext_ModerationKindStatus_lastScannedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModerationKindStatus", field.Name)
+}
+
+func (ec *executionContext) childFields_ModerationStatus(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "configured":
+		return ec.fieldContext_ModerationStatus_configured(ctx, field)
+	case "reachable":
+		return ec.fieldContext_ModerationStatus_reachable(ctx, field)
+	case "modelVersion":
+		return ec.fieldContext_ModerationStatus_modelVersion(ctx, field)
+	case "kinds":
+		return ec.fieldContext_ModerationStatus_kinds(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ModerationStatus", field.Name)
 }
 
 func (ec *executionContext) childFields_NGWord(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -11286,6 +11418,28 @@ func (ec *executionContext) field_Mutation_adminSaveCommunityJoinStampSettings_a
 		return nil, err
 	}
 	args["greetingIDs"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_adminSetModerationEnabled_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "kind",
+		func(ctx context.Context, v any) (model.ModerationMediaKind, error) {
+			return ec.unmarshalNModerationMediaKind2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationMediaKind(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["kind"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "enabled",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["enabled"] = arg1
 	return args, nil
 }
 
@@ -25253,6 +25407,245 @@ func (ec *executionContext) fieldContext_MessageReaction_reactedByMe(_ context.C
 	return graphql.NewScalarFieldContext("MessageReaction", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _ModerationKindStatus_kind(ctx context.Context, field graphql.CollectedField, obj *model.ModerationKindStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationKindStatus_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.ModerationMediaKind) graphql.Marshaler {
+			return ec.marshalNModerationMediaKind2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationMediaKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationKindStatus_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationKindStatus", field, false, false, "ModerationMediaKind")
+}
+
+func (ec *executionContext) _ModerationKindStatus_enabled(ctx context.Context, field graphql.CollectedField, obj *model.ModerationKindStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationKindStatus_enabled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Enabled, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationKindStatus_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationKindStatus", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ModerationKindStatus_ready(ctx context.Context, field graphql.CollectedField, obj *model.ModerationKindStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationKindStatus_ready(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Ready, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationKindStatus_ready(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationKindStatus", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ModerationKindStatus_scannedLast24h(ctx context.Context, field graphql.CollectedField, obj *model.ModerationKindStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationKindStatus_scannedLast24h(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ScannedLast24h, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationKindStatus_scannedLast24h(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationKindStatus", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ModerationKindStatus_gaveUp(ctx context.Context, field graphql.CollectedField, obj *model.ModerationKindStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationKindStatus_gaveUp(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GaveUp, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationKindStatus_gaveUp(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationKindStatus", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ModerationKindStatus_lastScannedAt(ctx context.Context, field graphql.CollectedField, obj *model.ModerationKindStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationKindStatus_lastScannedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastScannedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationKindStatus_lastScannedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationKindStatus", field, false, false, "String")
+}
+
+func (ec *executionContext) _ModerationStatus_configured(ctx context.Context, field graphql.CollectedField, obj *model.ModerationStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationStatus_configured(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Configured, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationStatus_configured(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationStatus", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ModerationStatus_reachable(ctx context.Context, field graphql.CollectedField, obj *model.ModerationStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationStatus_reachable(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reachable, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationStatus_reachable(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationStatus", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ModerationStatus_modelVersion(ctx context.Context, field graphql.CollectedField, obj *model.ModerationStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationStatus_modelVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ModelVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationStatus_modelVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModerationStatus", field, false, false, "String")
+}
+
+func (ec *executionContext) _ModerationStatus_kinds(ctx context.Context, field graphql.CollectedField, obj *model.ModerationStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModerationStatus_kinds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kinds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.ModerationKindStatus) graphql.Marshaler {
+			return ec.marshalNModerationKindStatus2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationKindStatusᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModerationStatus_kinds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModerationStatus",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ModerationKindStatus(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_toggleMaintenanceMode(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -28635,6 +29028,50 @@ func (ec *executionContext) fieldContext_Mutation_adminSaveCommunityJoinStampSet
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_adminSaveCommunityJoinStampSettings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_adminSetModerationEnabled(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_adminSetModerationEnabled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AdminSetModerationEnabled(ctx, fc.Args["kind"].(model.ModerationMediaKind), fc.Args["enabled"].(bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.ModerationStatus) graphql.Marshaler {
+			return ec.marshalNModerationStatus2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_adminSetModerationEnabled(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ModerationStatus(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_adminSetModerationEnabled_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -35772,6 +36209,38 @@ func (ec *executionContext) fieldContext_Query_adminCommunityJoinStampSettings(_
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_CommunityJoinStampSettings(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_adminModerationStatus(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_adminModerationStatus(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().AdminModerationStatus(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.ModerationStatus) graphql.Marshaler {
+			return ec.marshalNModerationStatus2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_adminModerationStatus(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ModerationStatus(ctx, field)
 		},
 	}
 	return fc, nil
@@ -50330,6 +50799,112 @@ func (ec *executionContext) _MessageReaction(ctx context.Context, sel ast.Select
 	return out
 }
 
+var moderationKindStatusImplementors = []string{"ModerationKindStatus"}
+
+func (ec *executionContext) _ModerationKindStatus(ctx context.Context, sel ast.SelectionSet, obj *model.ModerationKindStatus) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, moderationKindStatusImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ModerationKindStatus")
+		case "kind":
+			out.Values[i] = ec._ModerationKindStatus_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "enabled":
+			out.Values[i] = ec._ModerationKindStatus_enabled(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ready":
+			out.Values[i] = ec._ModerationKindStatus_ready(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "scannedLast24h":
+			out.Values[i] = ec._ModerationKindStatus_scannedLast24h(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gaveUp":
+			out.Values[i] = ec._ModerationKindStatus_gaveUp(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastScannedAt":
+			out.Values[i] = ec._ModerationKindStatus_lastScannedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var moderationStatusImplementors = []string{"ModerationStatus"}
+
+func (ec *executionContext) _ModerationStatus(ctx context.Context, sel ast.SelectionSet, obj *model.ModerationStatus) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, moderationStatusImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ModerationStatus")
+		case "configured":
+			out.Values[i] = ec._ModerationStatus_configured(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reachable":
+			out.Values[i] = ec._ModerationStatus_reachable(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "modelVersion":
+			out.Values[i] = ec._ModerationStatus_modelVersion(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "kinds":
+			out.Values[i] = ec._ModerationStatus_kinds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mutationImplementors = []string{"Mutation"}
 
 func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet) graphql.Marshaler {
@@ -50884,6 +51459,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "adminSaveCommunityJoinStampSettings":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_adminSaveCommunityJoinStampSettings(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "adminSetModerationEnabled":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_adminSetModerationEnabled(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -52594,6 +53176,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_adminCommunityJoinStampSettings(ctx, field)
+				})
+		case "adminModerationStatus":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_adminModerationStatus(ctx, field)
 				})
 		case "searchCourses":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -56545,6 +57133,48 @@ func (ec *executionContext) marshalNMessageReaction2ᚖgithubᚗcomᚋCityboypen
 		return graphql.Null
 	}
 	return ec._MessageReaction(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNModerationKindStatus2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationKindStatusᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ModerationKindStatus) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNModerationKindStatus2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationKindStatus(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNModerationKindStatus2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationKindStatus(ctx context.Context, sel ast.SelectionSet, v *model.ModerationKindStatus) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ModerationKindStatus!")
+		return graphql.Null
+	}
+	return ec._ModerationKindStatus(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNModerationMediaKind2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationMediaKind(ctx context.Context, v any) (model.ModerationMediaKind, error) {
+	var res model.ModerationMediaKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNModerationMediaKind2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationMediaKind(ctx context.Context, sel ast.SelectionSet, v model.ModerationMediaKind) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNModerationStatus2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐModerationStatus(ctx context.Context, sel ast.SelectionSet, v *model.ModerationStatus) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ModerationStatus!")
+		return graphql.Null
+	}
+	return ec._ModerationStatus(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNNGWord2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐNGWordᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.NGWord) graphql.Marshaler {

@@ -48,6 +48,33 @@ func (r *fakeRepo) RecordModerationFailure(_ context.Context, c model.Moderation
 	return nil
 }
 
+func (r *fakeRepo) ModerationActivity(context.Context, time.Time, int) (map[model.ModerationMediaKind]model.ModerationActivity, error) {
+	return map[model.ModerationMediaKind]model.ModerationActivity{model.ModerationImage: {Scanned: 3, GaveUp: 1}}, nil
+}
+
+// fakeSwitches は管理画面のスイッチ。reads を数え、flipAfter 回目の読み込みの後に画像を止める。
+type fakeSwitches struct {
+	on        map[string]bool
+	reads     int
+	flipAfter int
+	updatedAt int64
+}
+
+func (s *fakeSwitches) GetBool(_ context.Context, key string) (bool, error) {
+	s.reads++
+	v := s.on[key]
+	if s.flipAfter > 0 && s.reads == s.flipAfter {
+		s.on[SettingImageEnabled] = false
+	}
+	return v, nil
+}
+
+func (s *fakeSwitches) Update(_ context.Context, key, value string, at int64) error {
+	s.on[key] = value == "true"
+	s.updatedAt = at
+	return nil
+}
+
 // fakeClassifier は送られた JPEG の、左上の画素の赤の強さを点数にする（赤いほど高い）。
 type fakeClassifier struct {
 	version     string

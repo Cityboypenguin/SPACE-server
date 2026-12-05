@@ -59,6 +59,9 @@ type ReadObject func(ctx context.Context, key string, limit int64) ([]byte, erro
 type Deps struct {
 	Repo       repository.ModerationRepository
 	Classifier Classifier
+	// Switches は管理画面のスイッチ（動画・画像ごとに止める・動かす）。判定の1件ごとに読み直す。
+	// nil なら常に動かす（試験用）。
+	Switches Switches
 	// Frames が nil なら動画は判定しない（ffmpeg が無い開発環境）。
 	Frames FrameExtractor
 	Read   ReadObject
@@ -132,7 +135,17 @@ func (s *Scanner) Sweep(ctx context.Context) int {
 	}
 	kinds := []model.ModerationMediaKind{}
 	for _, k := range []model.ModerationMediaKind{model.ModerationVideo, model.ModerationImage} {
-		if model.ModerationEnabled(k, policies) && (k != model.ModerationVideo || s.d.Frames != nil) {
+		if !model.ModerationEnabled(k, policies) || (k == model.ModerationVideo && s.d.Frames == nil) {
+			continue
+		}
+		on, err := s.switchedOn(ctx, k)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Error().Err(err).Str("kind", string(k)).Msg("failed to read the moderation switch")
+			}
+			continue
+		}
+		if on {
 			kinds = append(kinds, k)
 		}
 	}
@@ -155,9 +168,15 @@ func (s *Scanner) Sweep(ctx context.Context) int {
 			}
 			return done
 		}
-		for _, c := range candidates {
+		for i, c := range candidates {
 			if ctx.Err() != nil {
 				return done
+			}
+			// 管理画面で止められたら、判定中の1件が終わったところで止める。
+			if i > 0 {
+				if on, err := s.switchedOn(ctx, kind); err != nil || !on {
+					break
+				}
 			}
 			err := s.ScanOne(ctx, policies, version, c)
 			if errors.Is(err, ErrUnavailable) {

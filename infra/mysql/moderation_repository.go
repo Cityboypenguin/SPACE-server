@@ -274,3 +274,33 @@ func (r *MySQLModerationRepository) RecordModerationFailure(ctx context.Context,
 		nextAttempt.Unix(), message, now.Unix(), now.Unix())
 	return err
 }
+
+func (r *MySQLModerationRepository) ModerationActivity(ctx context.Context, since time.Time, maxAttempts int) (map[model.ModerationMediaKind]model.ModerationActivity, error) {
+	rows, err := r.DB.QueryContext(ctx, `
+		SELECT media_kind,
+		       COALESCE(SUM(status = 'done' AND updated_at >= ?), 0),
+		       COALESCE(SUM(status = 'failed' AND attempts >= ?), 0),
+		       COALESCE(MAX(CASE WHEN status = 'done' THEN updated_at END), 0)
+		FROM moderation_scans
+		GROUP BY media_kind`, since.Unix(), maxAttempts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[model.ModerationMediaKind]model.ModerationActivity{}
+	for rows.Next() {
+		var (
+			kind     string
+			a        model.ModerationActivity
+			lastUnix int64
+		)
+		if err := rows.Scan(&kind, &a.Scanned, &a.GaveUp, &lastUnix); err != nil {
+			return nil, err
+		}
+		if lastUnix > 0 {
+			a.LastScannedAt = time.Unix(lastUnix, 0)
+		}
+		out[model.ModerationMediaKind(kind)] = a
+	}
+	return out, rows.Err()
+}

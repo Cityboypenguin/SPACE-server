@@ -214,4 +214,61 @@ func TestModerationRepository_Candidates(t *testing.T) {
 	if err := db.QueryRow(`SELECT status FROM moderation_scans WHERE media_id = 101`).Scan(&status); err != nil || status != "done" {
 		t.Fatalf("status=%s err=%v, want done", status, err)
 	}
+
+	// 管理画面の様子: 判定できた 113・101、回数を使い切った 103（2回だけの 104 は数えない）。
+	c103 := model.ModerationCandidate{MediaID: 103, Kind: model.ModerationImage, Placement: model.MediaPlacementCourseChat, TargetID: 1}
+	c104 := model.ModerationCandidate{MediaID: 104, Kind: model.ModerationImage, Placement: model.MediaPlacementCourseChat, TargetID: 2}
+	for range 3 {
+		if err := repo.RecordModerationFailure(ctx, c103, "v1", "bad", now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := repo.RecordModerationFailure(ctx, c104, "v1", "bad", now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	activity, err := repo.ModerationActivity(ctx, now.Add(-time.Hour), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := activity[model.ModerationImage]
+	if img.Scanned != 2 || img.GaveUp != 1 || !img.LastScannedAt.Equal(now) {
+		t.Fatalf("image activity = %+v", img)
+	}
+	if _, ok := activity[model.ModerationVideo]; ok {
+		t.Fatalf("no video was scanned: %+v", activity)
+	}
+	activity, err = repo.ModerationActivity(ctx, now.Add(time.Second), 3)
+	if err != nil || activity[model.ModerationImage].Scanned != 0 || !activity[model.ModerationImage].LastScannedAt.Equal(now) {
+		t.Fatalf("activity after now = %+v, %v", activity, err)
+	}
+}
+
+// スイッチのマイグレーションが通り、初めは止まっていて、切り替えられること。
+func TestModerationSwitchesMigration(t *testing.T) {
+	var ddl []string
+	for _, name := range []string{"028_create_system_settings.up.sql", "154_insert_moderation_switches.up.sql"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "db", "migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ddl = append(ddl, string(b))
+	}
+	db, cleanup := throwawaySchemaDB(t, "space_moderation_switch_test", ddl)
+	defer cleanup()
+	settings := NewMySQLSystemSettingRepository(db)
+	ctx := context.Background()
+	for _, key := range []string{"moderation_video_enabled", "moderation_image_enabled"} {
+		on, err := settings.GetBool(ctx, key)
+		if err != nil || on {
+			t.Fatalf("%s = %v, %v; want off at first", key, on, err)
+		}
+	}
+	if err := settings.Update(ctx, "moderation_image_enabled", "true", 1); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := settings.GetBool(ctx, "moderation_image_enabled"); err != nil || !on {
+		t.Fatalf("image = %v, %v; want on", on, err)
+	}
 }

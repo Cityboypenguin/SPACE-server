@@ -404,20 +404,41 @@ AI の検出・利用者の通報・管理者の通報・管理者の判断・�
 
 ### 第1段階の実装（2026-12-05）
 
-判定して記録するだけ。利用者の見え方・管理画面は変えていない。ポリシーを review・auto に
+判定して記録するだけ。利用者の見え方は変えていない（管理画面には下のスイッチだけを足した）。ポリシーを review・auto に
 しても、通知・保留・処分はまだ起こらない（ログに `not_implemented` を出す）。
 
 | 場所 | 中身 |
 |---|---|
 | `moderator/` | 判定サービス（Python・ONNX Runtime）。`build/` がモデルの入手（版と SHA-256 を固定）と ONNX への変換・量子化、`app/` が HTTP の口と判定、`tests/` が口の試験、`LICENSES.md` |
-| `db/migrations/150〜153` | `moderation_scans`・`moderation_scan_frames`・`moderation_policies` と初期値（動画・画像とも sexual を shadow） |
+| `db/migrations/150〜154` | `moderation_scans`・`moderation_scan_frames`・`moderation_policies` と初期値（動画・画像とも sexual を shadow）、154 は管理画面のスイッチ（初めは止める） |
 | `model/moderation.go` | ポリシーから扱いを決める（`DecideModeration`）。review・auto の結果を shadow より先に採る |
 | `usecase/moderation/` | 判定を待っているものを選び、動画はコマ（＋サムネイル）、画像は JPEG（GIF は最大10コマ）にして送り、保存する見回り |
 | `infra/mysql/moderation_repository.go` | 判定を待っているものの選び方。場所の分け方と DM の除き方は管理画面の一覧（`media_catalog_repository.go`）と同じ |
 | `infra/ffmpeg/frames.go` | 作り直しと同じ絞った実行で、2 秒ごと＋場面の切り替わりのコマを抜く（最大 40 枚、長辺 512px） |
 | `infra/moderator/` | moderator を呼ぶ口。届かないときは数えず、つながった後の時間切れは失敗として数える |
 | `cmd/server` | `MODERATOR_URL` があれば見回りを回す（無ければ判定しない） |
+| `graph/content_moderation.graphqls`・`usecase/moderation/admin.go` | 管理画面のスイッチと様子（`adminModerationStatus`・`adminSetModerationEnabled`）。画面は SPACE-client の「画像・動画」 |
 | `compose.yaml` | `--profile moderation` で moderator を起動。外へ出られない内部ネットワークに置く |
+
+**判定が動くとき**（第1段階の実装）:
+
+- **投稿の後**: 見回りが、まだ判定していないものを待っていなければ **1分ごと**、待っているものが
+  あれば続けて（1回に種類ごと 10 件、間に 2 秒休む）拾う。投稿の処理の中では判定しないので、
+  投稿は待たされない。画像は投稿からおよそ1分以内、動画は作り直し（再生できる形への変換）が
+  終わってからおよそ1分以内に判定する。
+- **見回り**: 同じ見回りが、止めていた間・判定サービスが止まっていた間に上がったものと、
+  失敗してやり直しを待っているもの（2分・4分の後、3回まで）も拾う。モデルの版が変わったら、
+  残っている画像・動画を新しい順に判定し直す。上の「見回り」の日次の処理（04:30）と
+  ハッシュの照合し直しは、まだ作っていない。
+
+**管理画面のスイッチ**（画像・動画 → AI による判定）: 動画・画像ごとに「動かす・止める」を
+切り替える。`system_settings` の `moderation_video_enabled`・`moderation_image_enabled`
+（マイグレーション 154、**初めは止めてある**）。見回りは判定の1件ごとに読み直すので、止めると
+判定中の1件が終わったところで止まり、動かすと次の見回り（1分以内）から判定する。止めている間に
+上がったものは、動かしたときに新しい順に判定する。切り替えた人と時刻は監査ログ
+（`moderation_switched`）に残す。画面には、判定サービスに届くか・モデルの版・直近24時間の
+判定の件数・最後の判定の時刻・判定できなかった件数を出す。ポリシーの `mode`（shadow など）とは
+別のスイッチで、止めても `mode` は変わらない。
 
 仕様から変えた・足したこと:
 
@@ -471,7 +492,7 @@ docker compose --profile moderation up
 - `compose.azure.yaml` に moderator を足す（今回は触っていない）。ACR へのイメージの push と
   デプロイの手順にも足す。VM のディスク（29GB、使用 31%）にイメージ 872MB が載る。
 - 本番の VM で、作り直しと判定が重なったときの API の応答を測る（使い捨ての環境で）。
-- マイグレーション 150〜153 の番号が、別の作業と重ならないか確かめる。
+- マイグレーション 150〜154 の番号が、別の作業と重ならないか確かめる。
 
 ## 規約・告知
 

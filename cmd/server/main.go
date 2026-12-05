@@ -328,7 +328,8 @@ func main() {
 	}
 	// AI による判定（docs/content-moderation.md）。MODERATOR_URL が無ければ動かさない。
 	// 第1段階は判定して記録するだけで、利用者の見え方は変えない。
-	moderationScanner := newModerationScanner(database, storageRepository, messageStorageRepository, videoStorageRepository)
+	// 管理画面で動画・画像ごとに止める・動かす（初めは止まっている）。
+	moderationScanner, moderationAdmin := newModeration(database, storageRepository, messageStorageRepository, videoStorageRepository)
 	videoService := videousecase.NewService(videousecase.Deps{
 		Videos:   videoRepository,
 		Settings: mysql.NewMySQLSystemSettingRepository(database),
@@ -758,6 +759,7 @@ func main() {
 		StorageRepository:        storageRepository,
 		MessageStorageRepository: messageStorageRepository,
 		VideoStorageRepository:   videoStorageRepository,
+		Moderation:               moderationAdmin,
 		VideoService:             videoService,
 		ImageUploadRate:          infraredis.NewImageUploadLimiter(redisClient, imageUploadURLLimit, imageUploadURLWindow),
 		MaintenanceRepository:    maintenanceRepository,
@@ -1377,16 +1379,19 @@ func newVideoProcessor(isProd bool, videos repository.VideoRepository, files vid
 	})
 }
 
-// newModerationScanner は AI による判定（docs/content-moderation.md）を用意する。
+// newModeration は AI による判定（docs/content-moderation.md）の見回りと、管理画面の操作を用意する。
 //
-// MODERATOR_URL（判定サービスの場所。例 http://moderator:8090）が無ければ nil を返し、判定しない。
+// MODERATOR_URL（判定サービスの場所。例 http://moderator:8090）が無ければ見回りは nil で、判定しない
+// （管理画面は「判定サービスが設定されていない」と出す）。
 // あれば MODERATOR_TOKEN（共有の秘密）も要る。ffmpeg が無ければ画像だけを判定する。
 // 判定はモデルの版ごとに1度で、見回りで拾い直すので、moderator が止まっていても投稿は止まらない。
-func newModerationScanner(db *sql.DB, public, private, videos repository.StorageRepository) *moderationusecase.Scanner {
+func newModeration(db *sql.DB, public, private, videos repository.StorageRepository) (*moderationusecase.Scanner, *moderationusecase.Admin) {
+	repo := mysql.NewMySQLModerationRepository(db)
+	settings := mysql.NewMySQLSystemSettingRepository(db)
 	url := strings.TrimSpace(os.Getenv("MODERATOR_URL"))
 	if url == "" {
 		logger.Log.Info().Msg("MODERATOR_URL is not set; AI moderation is off")
-		return nil
+		return nil, moderationusecase.NewAdmin(repo, settings, nil, false)
 	}
 	token := strings.TrimSpace(os.Getenv("MODERATOR_TOKEN"))
 	if token == "" {
@@ -1414,15 +1419,18 @@ func newModerationScanner(db *sql.DB, public, private, videos repository.Storage
 		b, _, err := store.ObjectHead(ctx, key, limit)
 		return b, err
 	}
-	return moderationusecase.NewScanner(moderationusecase.Deps{
-		Repo:              mysql.NewMySQLModerationRepository(db),
-		Classifier:        inframoderator.New(url, token),
+	classifier := inframoderator.New(url, token)
+	scanner := moderationusecase.NewScanner(moderationusecase.Deps{
+		Repo:              repo,
+		Classifier:        classifier,
+		Switches:          settings,
 		Frames:            frames,
 		Read:              read,
 		MaxVideoBytes:     upload.VideoMaxBytes,
 		MaxImageBytes:     upload.Media.MaxBytes,
 		MaxThumbnailBytes: upload.VideoThumbnail.MaxBytes,
 	})
+	return scanner, moderationusecase.NewAdmin(repo, settings, classifier, frames != nil)
 }
 
 // positiveIntEnv は正の整数の環境変数を読む。空なら def。

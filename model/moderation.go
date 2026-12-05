@@ -229,3 +229,13 @@ type ModerationScan struct {
 	Outcome      ModerationOutcome
 	Took         time.Duration
 }
+
+// ModerationActivity は種類ごとの判定の様子（管理画面に出す）。
+type ModerationActivity struct {
+	// Scanned は since より後に判定できた件数。
+	Scanned int
+	// GaveUp は判定できずに、やり直しの回数を使い切ったもの（全期間）。
+	GaveUp int
+	// LastScannedAt は最後に判定できた時刻。まだ無ければゼロ値。
+	LastScannedAt time.Time
+}

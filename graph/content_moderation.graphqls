@@ -1,0 +1,40 @@
+# AI による画像・動画の判定（docs/content-moderation.md）。管理者専用。
+
+extend type Query {
+  # 判定のスイッチと、動いている様子。
+  adminModerationStatus: ModerationStatus!
+}
+
+extend type Mutation {
+  # 種類 kind の判定を動かす・止める。止めると、判定中の1件が終わったところで止まる。
+  # 止めている間に投稿されたものは、動かしたときに新しい順に判定する。
+  adminSetModerationEnabled(kind: ModerationMediaKind!, enabled: Boolean!): ModerationStatus!
+}
+
+enum ModerationMediaKind {
+  VIDEO
+  IMAGE
+}
+
+type ModerationStatus {
+  # 判定サービスの場所がサーバーに設定されているか。false ならスイッチを入れても判定しない。
+  configured: Boolean!
+  # 判定サービスに今届くか。
+  reachable: Boolean!
+  # 判定サービスのモデルの版。届かなければ null。
+  modelVersion: String
+  kinds: [ModerationKindStatus!]!
+}
+
+type ModerationKindStatus {
+  kind: ModerationMediaKind!
+  enabled: Boolean!
+  # このサーバーで判定できるか（判定サービスの設定と、動画は ffmpeg が要る）。
+  ready: Boolean!
+  # 直近24時間に判定した件数。
+  scannedLast24h: Int!
+  # 判定できずに、やり直しの回数を使い切った件数。
+  gaveUp: Int!
+  # 最後に判定した時刻（RFC 3339）。まだ無ければ null。
+  lastScannedAt: String
+}

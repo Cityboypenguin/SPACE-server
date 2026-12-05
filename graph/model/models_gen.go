@@ -696,6 +696,22 @@ type MessageReaction struct {
 	ReactedByMe bool   `json:"reactedByMe"`
 }
 
+type ModerationKindStatus struct {
+	Kind           ModerationMediaKind `json:"kind"`
+	Enabled        bool                `json:"enabled"`
+	Ready          bool                `json:"ready"`
+	ScannedLast24h int32               `json:"scannedLast24h"`
+	GaveUp         int32               `json:"gaveUp"`
+	LastScannedAt  *string             `json:"lastScannedAt,omitempty"`
+}
+
+type ModerationStatus struct {
+	Configured   bool                    `json:"configured"`
+	Reachable    bool                    `json:"reachable"`
+	ModelVersion *string                 `json:"modelVersion,omitempty"`
+	Kinds        []*ModerationKindStatus `json:"kinds"`
+}
+
 type Mutation struct {
 }
 
@@ -1889,6 +1905,61 @@ func (e *MediaPlacement) UnmarshalJSON(b []byte) error {
 }
 
 func (e MediaPlacement) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ModerationMediaKind string
+
+const (
+	ModerationMediaKindVideo ModerationMediaKind = "VIDEO"
+	ModerationMediaKindImage ModerationMediaKind = "IMAGE"
+)
+
+var AllModerationMediaKind = []ModerationMediaKind{
+	ModerationMediaKindVideo,
+	ModerationMediaKindImage,
+}
+
+func (e ModerationMediaKind) IsValid() bool {
+	switch e {
+	case ModerationMediaKindVideo, ModerationMediaKindImage:
+		return true
+	}
+	return false
+}
+
+func (e ModerationMediaKind) String() string {
+	return string(e)
+}
+
+func (e *ModerationMediaKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ModerationMediaKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ModerationMediaKind", str)
+	}
+	return nil
+}
+
+func (e ModerationMediaKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ModerationMediaKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ModerationMediaKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
