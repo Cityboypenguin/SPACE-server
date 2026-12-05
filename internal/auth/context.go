@@ -6,8 +6,11 @@ type contextKey string
 
 const claimsKey contextKey = "auth_claims"
 
+// WithClaims は claims を ctx に載せる。管理者のトークンなら、ID を 0 にして番号を
+// AdministratorID へ移した写しを載せる（Claims.ID のコメント参照）。ctx から claims を
+// 取る側は全てこの形を前提にしてよい。
 func WithClaims(ctx context.Context, claims *Claims) context.Context {
-	return context.WithValue(ctx, claimsKey, claims)
+	return context.WithValue(ctx, claimsKey, asContextClaims(claims))
 }
 
 func ClaimsFromContext(ctx context.Context) (*Claims, bool) {

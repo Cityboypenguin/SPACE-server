@@ -11,12 +11,51 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
+// RoleAdministrator は administrators 表のアカウントのロール。
+// "admin" は users 表の利用者に管理権限が付いたもので、別物。
+const RoleAdministrator = "administrator"
+
 type Claims struct {
+	// ID はトークンに入っている番号。ただし ctx に載った後（WithClaims を通った後）は
+	// 常に users 表の ID で、管理者（RoleAdministrator）なら 0 になる。
+	// administrators 表と users 表は番号が重なるので、管理者の番号をそのまま
+	// 利用者の ID として使うと、同じ番号の利用者として DM を読んだり、その人の名前で
+	// 送信したりできてしまう。0 にしておけば、どの利用者とも一致しない。
 	ID                 int64  `json:"id"`
 	Role               string `json:"role"`
 	TokenType          string `json:"tokenType"`
 	CredentialsVersion *int64 `json:"credentialsVersion,omitempty"`
+	// AdministratorID は administrators 表の ID。ctx に載った管理者のトークンだけが持つ。
+	// トークンには書き込まない（ID から移すだけ）。
+	AdministratorID int64 `json:"-"`
 	jwt.RegisteredClaims
+}
+
+// IsAdministrator は administrators 表のアカウントのトークンか。
+func (c *Claims) IsAdministrator() bool {
+	return c.Role == RoleAdministrator
+}
+
+// ActorID は操作した本人の ID。管理者なら administrators 表の ID、それ以外は users 表の ID。
+// 管理者の操作の記録（削除した人・承認した人など）だけに使い、利用者の ID が要るところでは
+// 使わないこと（そちらは ID を使う）。
+func (c *Claims) ActorID() int64 {
+	if c.IsAdministrator() {
+		return c.AdministratorID
+	}
+	return c.ID
+}
+
+// asContextClaims は ctx に載せる形にした写しを返す。管理者なら番号を AdministratorID へ
+// 移して ID を 0 にする。既にその形なら何もしないので、何度通してもよい。
+func asContextClaims(c *Claims) *Claims {
+	if c == nil || !c.IsAdministrator() || c.ID == 0 {
+		return c
+	}
+	cp := *c
+	cp.AdministratorID = c.ID
+	cp.ID = 0
+	return &cp
 }
 
 func jwtSecret() []byte {

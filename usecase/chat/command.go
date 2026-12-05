@@ -322,7 +322,7 @@ func (s *messageCommandService) DeleteMessage(ctx context.Context, in DeleteMess
 		}
 	}
 
-	deleted, err := s.deps.Writers.delete.Execute(ctx, msg.ID, claims.ID)
+	deleted, err := s.deps.Writers.delete.Execute(ctx, msg.ID, claims.ActorID())
 	if err != nil {
 		return false, err
 	}
