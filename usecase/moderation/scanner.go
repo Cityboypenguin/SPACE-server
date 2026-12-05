@@ -59,6 +59,8 @@ type ReadObject func(ctx context.Context, key string, limit int64) ([]byte, erro
 type Deps struct {
 	Repo       repository.ModerationRepository
 	Classifier Classifier
+	// Trained は学習した分類器（classifiers.go）。nil か、版の合うものが無ければ moderator の点数を使う。
+	Trained ClassifierSource
 	// Switches は管理画面のスイッチ（動画・画像ごとに止める・動かす）。判定の1件ごとに読み直す。
 	// nil なら常に動かす（試験用）。
 	Switches Switches
@@ -239,6 +241,18 @@ func (s *Scanner) scan(ctx context.Context, policies []model.ModerationPolicy, v
 		return model.ModerationScan{}, nil, fmt.Errorf("%w: the model version changed from %s to %s", ErrUnavailable, version, result.ModelVersion)
 	}
 
+	var trained map[string]string
+	if s.d.Trained != nil {
+		set := s.d.Trained.Classifiers()
+		warnStaleClassifiers(set, version)
+		if trained, err = applyClassifiers(result.Frames, set, version); err != nil {
+			// 特徴量が読めない（moderator の不具合）。学習した分類器は使わずに記録する。
+			logger.Log.Warn().Err(err).Str("component", "moderation").Int64("media_id", c.MediaID).
+				Msg("could not apply the trained classifiers; using the moderator's scores")
+			trained = nil
+		}
+	}
+
 	frames := make([]model.ModerationFrame, len(result.Frames))
 	for i, f := range result.Frames {
 		frames[i] = model.ModerationFrame{
@@ -254,6 +268,7 @@ func (s *Scanner) scan(ctx context.Context, policies []model.ModerationPolicy, v
 		ModelVersion: version,
 		Summary:      summary,
 		FrameCount:   len(frames),
+		Classifiers:  trained,
 		Outcome:      model.DecideModeration(c.Kind, policies, summary),
 	}, frames, nil
 }

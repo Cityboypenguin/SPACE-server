@@ -1384,6 +1384,7 @@ func newVideoProcessor(isProd bool, videos repository.VideoRepository, files vid
 // MODERATOR_URL（判定サービスの場所。例 http://moderator:8090）が無ければ見回りは nil で、判定しない
 // （管理画面は「判定サービスが設定されていない」と出す）。
 // あれば MODERATOR_TOKEN（共有の秘密）も要る。ffmpeg が無ければ画像だけを判定する。
+// MODERATION_CLASSIFIERS_DIR があれば、そこの学習した分類器（<カテゴリ>.json）で点数を出す。
 // 判定はモデルの版ごとに1度で、見回りで拾い直すので、moderator が止まっていても投稿は止まらない。
 func newModeration(db *sql.DB, public, private, videos repository.StorageRepository) (*moderationusecase.Scanner, *moderationusecase.Admin) {
 	repo := mysql.NewMySQLModerationRepository(db)
@@ -1420,9 +1421,16 @@ func newModeration(db *sql.DB, public, private, videos repository.StorageReposit
 		return b, err
 	}
 	classifier := inframoderator.New(url, token)
+	var trained moderationusecase.ClassifierSource
+	if dir := strings.TrimSpace(os.Getenv("MODERATION_CLASSIFIERS_DIR")); dir != "" {
+		trained = moderationusecase.NewDirClassifiers(dir)
+	} else {
+		logger.Log.Info().Msg("MODERATION_CLASSIFIERS_DIR is not set; using the moderator's scores as they are")
+	}
 	scanner := moderationusecase.NewScanner(moderationusecase.Deps{
 		Repo:              repo,
 		Classifier:        classifier,
+		Trained:           trained,
 		Switches:          settings,
 		Frames:            frames,
 		Read:              read,

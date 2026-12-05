@@ -226,8 +226,10 @@ type ModerationScan struct {
 	ModelVersion string
 	Summary      ModerationSummary
 	FrameCount   int
-	Outcome      ModerationOutcome
-	Took         time.Duration
+	// Classifiers は点数に使った学習した分類器の版（カテゴリ → 版）。無ければ moderator の点数そのまま。
+	Classifiers map[string]string
+	Outcome     ModerationOutcome
+	Took        time.Duration
 }
 
 // ModerationActivity は種類ごとの判定の様子（管理画面に出す）。

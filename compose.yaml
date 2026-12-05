@@ -48,6 +48,9 @@ services:
       # で moderator も起動し、.env に MODERATOR_URL=http://moderator:8090 を書く。空なら判定しない。
       MODERATOR_URL: ${MODERATOR_URL:-}
       MODERATOR_TOKEN: ${MODERATOR_TOKEN:-local-dev-moderator-token}
+      # 学習した分類器（重み）の置き場。重みは公開しないので、作業ツリーの .moderation-classifiers/
+      # （git に入らない）に scripts/fetch_moderation_classifiers.sh で取ってくる。空なら使わない。
+      MODERATION_CLASSIFIERS_DIR: ${MODERATION_CLASSIFIERS_DIR:-}
     networks:
       - default
       - moderation

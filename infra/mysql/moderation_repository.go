@@ -178,7 +178,11 @@ func (r *MySQLModerationRepository) ListModerationCandidates(ctx context.Context
 }
 
 func (r *MySQLModerationRepository) SaveModerationScan(ctx context.Context, scan model.ModerationScan, frames []model.ModerationFrame, now time.Time) error {
-	scores, err := json.Marshal(map[string]any{"scores": scan.Summary.Scores, "detail": scan.Summary.Detail})
+	doc := map[string]any{"scores": scan.Summary.Scores, "detail": scan.Summary.Detail}
+	if len(scan.Classifiers) > 0 {
+		doc["classifiers"] = scan.Classifiers // どの重みの点数か（学び直した後に比べるため）
+	}
+	scores, err := json.Marshal(doc)
 	if err != nil {
 		return err
 	}

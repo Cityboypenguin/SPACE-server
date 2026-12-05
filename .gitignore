@@ -95,3 +95,8 @@ moderator/**/*.webp
 moderator/**/*.gif
 moderator/**/*.mp4
 moderator/**/*.onnx
+
+# ====================
+# 学習した分類器の重み（公開しない。docs/content-moderation.md）
+# ====================
+/.moderation-classifiers/
