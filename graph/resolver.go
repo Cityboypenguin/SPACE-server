@@ -24,6 +24,7 @@ import (
 	favoriteuser "github.com/Cityboypenguin/SPACE-server/usecase/favorite_user"
 	inquiryusecase "github.com/Cityboypenguin/SPACE-server/usecase/inquiry"
 	mediausecase "github.com/Cityboypenguin/SPACE-server/usecase/media"
+	mediacatalogusecase "github.com/Cityboypenguin/SPACE-server/usecase/mediacatalog"
 	messageusecase "github.com/Cityboypenguin/SPACE-server/usecase/message"
 	ngwordusecase "github.com/Cityboypenguin/SPACE-server/usecase/ngword"
 	notificationuc "github.com/Cityboypenguin/SPACE-server/usecase/notification"
@@ -193,6 +194,9 @@ type Resolver struct {
 
 	// CourseImages は授業内チャットの画像の一元管理（管理画面）。
 	CourseImages *courseimageusecase.Service
+
+	// MediaCatalog は DM 以外の画像・動画の一覧（管理画面の検閲用）。
+	MediaCatalog *mediacatalogusecase.Service
 
 	// Addenda は質問・回答への追記。
 	Addenda *addendumusecase.Service

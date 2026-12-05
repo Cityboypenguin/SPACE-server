@@ -75,7 +75,7 @@ func NewService(d Deps) *Service {
 // storeFor は画像の実体がある置き場を返す。メッセージの添付は非公開の置き場にあり、分離前の
 // 添付だけが公開側に残っている（graph の messageMediaURL と同じ見分け方）。
 func (s *Service) storeFor(source model.CourseChatImageSource, key string) repository.StorageRepository {
-	if source != model.CourseChatImageSourceMessage {
+	if !source.IsMessage() {
 		return s.d.Public
 	}
 	if kind, ok := upload.KindForObjectKey(key); ok && !kind.Private {
@@ -99,13 +99,24 @@ func (s *Service) List(ctx context.Context, filter repository.CourseChatImageFil
 //
 // 手順は移す→付け替え→元のファイルを消す→記録を移す。途中で失敗したらエラーで返し、やり直せる
 // （記録を先に移すと、元のファイルが公開されたまま残る）。
-// 授業内チャットの画像でないメディア（アイコンなど）は、この経路では消せない。
+// 授業内チャットの画像でないメディア（アイコンなど）は、この経路では消せない（RemoveImage を使う）。
 func (s *Service) Delete(ctx context.Context, mediaID int64) error {
+	return s.remove(ctx, mediaID, s.d.Images.GetCourseChatImage)
+}
+
+// RemoveImage は DM 以外に使われている画像を、Delete と同じやり方で利用者の目から外す。
+// 投稿・コミュニティのチャット・プロフィール画像・コミュニティのアイコンも外せる
+// （アイコンは外すと未設定の表示になる）。DM の添付は外せない。
+func (s *Service) RemoveImage(ctx context.Context, mediaID int64) error {
+	return s.remove(ctx, mediaID, s.d.Images.GetRemovableImage)
+}
+
+func (s *Service) remove(ctx context.Context, mediaID int64, lookup func(context.Context, int64) (*model.CourseChatImage, error)) error {
 	claims, err := authz.RequireAdmin(ctx)
 	if err != nil {
 		return err
 	}
-	img, err := s.d.Images.GetCourseChatImage(ctx, mediaID)
+	img, err := lookup(ctx, mediaID)
 	if err != nil {
 		return err
 	}
@@ -159,6 +170,7 @@ func (s *Service) moveToRemoved(ctx context.Context, img *model.CourseChatImage,
 }
 
 // ListRemoved は外した画像の一覧。通報の写しが指しているかも入れる。
+// filter.Sources が空なら授業内チャットの画像だけ。
 func (s *Service) ListRemoved(ctx context.Context, filter repository.CourseChatImageFilter, limit, offset int) ([]*model.RemovedCourseChatImage, int, error) {
 	if _, err := authz.RequireAdmin(ctx); err != nil {
 		return nil, 0, err
@@ -175,9 +187,23 @@ func (s *Service) ListRemoved(ctx context.Context, filter repository.CourseChatI
 	return items, total, nil
 }
 
+// isReported は外した画像を通報のために残すか。メッセージ・質問・回答は通報の写しがこの画像を
+// 指しているか、写しを持たない投稿・アイコンは対象に通報があるかで見る。
 func (s *Service) isReported(ctx context.Context, img *model.RemovedCourseChatImage) (bool, error) {
 	targetType, targetID := reportTarget(img.Source, img.TargetID)
+	if !hasSnapshot(img.Source) {
+		return s.d.Reports.HasReports(ctx, targetType, targetID)
+	}
 	return s.d.Reports.HasReportedMedia(ctx, targetType, targetID, img.RemovedKey)
+}
+
+// hasSnapshot はその添付先の通報が、通報の時点の添付の写しを持つか。
+func hasSnapshot(source model.CourseChatImageSource) bool {
+	switch source {
+	case model.CourseChatImageSourcePost, model.CourseChatImageSourceProfileAvatar, model.CourseChatImageSourceCommunityIcon:
+		return false
+	}
+	return true
 }
 
 // Restore は外した画像を元の投稿へ戻す。投稿か投稿者がもう無ければ戻せない。
@@ -229,6 +255,8 @@ func translateRestoreError(err error) error {
 		return apperr.Conflict("投稿が削除されているため、元に戻せません")
 	case errors.Is(err, repository.ErrRestoreUploaderGone):
 		return apperr.Conflict("投稿者が退会しているため、元に戻せません")
+	case errors.Is(err, repository.ErrRestoreReplaced):
+		return apperr.Conflict("外したあとで別の画像に変わっているため、元に戻せません")
 	}
 	return err
 }
@@ -286,6 +314,12 @@ func reportTarget(source model.CourseChatImageSource, id int64) (model.ReportTar
 		targetType = model.TargetQuestion
 	case model.CourseChatImageSourceAnswer:
 		targetType = model.TargetAnswer
+	case model.CourseChatImageSourcePost:
+		targetType = model.TargetPost
+	case model.CourseChatImageSourceProfileAvatar:
+		targetType = model.TargetUser
+	case model.CourseChatImageSourceCommunityIcon:
+		targetType = model.TargetCommunity
 	}
 	return targetType, strconv.FormatInt(id, 10)
 }
@@ -295,7 +329,7 @@ func reportTarget(source model.CourseChatImageSource, id int64) (model.ReportTar
 func (s *Service) broadcast(ctx context.Context, source model.CourseChatImageSource, targetID int64) {
 	var err error
 	switch source {
-	case model.CourseChatImageSourceMessage:
+	case model.CourseChatImageSourceMessage, model.CourseChatImageSourceCommunityMessage:
 		err = s.broadcastMessage(ctx, targetID)
 	case model.CourseChatImageSourceQuestion:
 		var q *model.Question

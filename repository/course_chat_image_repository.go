@@ -12,6 +12,10 @@ import (
 type CourseChatImageFilter struct {
 	RoomID *int64
 	Source *model.CourseChatImageSource
+	// Sources は外した画像の一覧で、どの添付先を含めるか。空なら授業内チャットの画像だけ
+	// （model.CourseChatImageSources）。Source があればそちらが優先。
+	Sources    []model.CourseChatImageSource
+	UploaderID *int64
 }
 
 // CourseChatImageRepository は授業内チャットの画像（メッセージ・質問・回答の添付）を
@@ -21,6 +25,10 @@ type CourseChatImageRepository interface {
 	ListCourseChatImages(ctx context.Context, filter CourseChatImageFilter, limit, offset int) ([]*model.CourseChatImage, int, error)
 	// GetCourseChatImage は mediaID が授業内チャットの画像ならそれを返す（そうでなければ nil）。
 	GetCourseChatImage(ctx context.Context, mediaID int64) (*model.CourseChatImage, error)
+	// GetRemovableImage は mediaID が DM 以外に使われている画像ならそれを返す（そうでなければ nil）。
+	// 授業内チャットの画像は GetCourseChatImage と同じ形で、それ以外は投稿・コミュニティのチャット・
+	// プロフィール画像・コミュニティのアイコンのどれか。
+	GetRemovableImage(ctx context.Context, mediaID int64) (*model.CourseChatImage, error)
 	// RemoveCourseChatImage は記録を removed_course_chat_images へ移し、media 行を消す
 	// （添付の紐付けは外部キーで一緒に消える）。
 	RemoveCourseChatImage(ctx context.Context, removed *model.RemovedCourseChatImage) error
@@ -43,4 +51,6 @@ type CourseChatImageRepository interface {
 var (
 	ErrRestoreTargetGone   = errors.New("the post of the removed image no longer exists")
 	ErrRestoreUploaderGone = errors.New("the uploader of the removed image has withdrawn")
+	// ErrRestoreReplaced はアイコンが外したあとで別の画像に変わっている。
+	ErrRestoreReplaced = errors.New("the icon has been replaced since the image was removed")
 )

@@ -65,6 +65,7 @@ import (
 	inquiryusecase "github.com/Cityboypenguin/SPACE-server/usecase/inquiry"
 	"github.com/Cityboypenguin/SPACE-server/usecase/loginguard"
 	mediausecase "github.com/Cityboypenguin/SPACE-server/usecase/media"
+	mediacatalogusecase "github.com/Cityboypenguin/SPACE-server/usecase/mediacatalog"
 	messageusecase "github.com/Cityboypenguin/SPACE-server/usecase/message"
 	ngwordusecase "github.com/Cityboypenguin/SPACE-server/usecase/ngword"
 	notificationuc "github.com/Cityboypenguin/SPACE-server/usecase/notification"
@@ -157,6 +158,17 @@ func main() {
 	reportRepository, err := mysql.NewMySQLReportRepository(database)
 	if err != nil {
 		logger.Log.Fatal().Err(err).Msg("failed to initialize report encryption")
+	}
+	// 通報の写しに画像・動画が含まれるかの印を、印を持つ前の通報について埋める（一覧の絞り込み用）。
+	// ベストエフォート。失敗しても起動は続け、次の起動でやり直す。
+	if backfiller, ok := reportRepository.(interface {
+		BackfillSnapshotMediaFlags(context.Context) (int, error)
+	}); ok {
+		if filled, err := backfiller.BackfillSnapshotMediaFlags(context.Background()); err != nil {
+			logger.Log.Error().Err(err).Msg("failed to fill the media flags of existing reports; will retry on next startup")
+		} else if filled > 0 {
+			logger.Log.Info().Int("count", filled).Msg("filled the media flags of existing reports")
+		}
 	}
 	favoriteuserRepository := mysql.NewMySQLFavoriteUserRepository(database)
 	blockRepository := mysql.NewMySQLBlockRepository(database)
@@ -865,6 +877,7 @@ func main() {
 		}),
 		ManageReportUsecase:                *manageReportUseCase,
 		CourseImages:                       courseImageService,
+		MediaCatalog:                       mediacatalogusecase.NewService(mysql.NewMySQLMediaCatalogRepository(database)),
 		Addenda:                            addendumService,
 		NGWordAdmin:                        ngWordAdmin,
 		ManageNotificationRecipientUsecase: reportusecase.NewManageNotificationRecipientUsecase(reportNotificationRecipientRepository),

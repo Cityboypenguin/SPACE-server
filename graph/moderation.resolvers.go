@@ -8,6 +8,7 @@ package graph
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	gqlmodel "github.com/Cityboypenguin/SPACE-server/graph/model"
@@ -244,6 +245,10 @@ func (r *queryResolver) SearchReports(ctx context.Context, filter *gqlmodel.Repo
 				k = model.ReporterAdministrator
 			}
 			domainFilter.ReporterKind = &k
+		}
+		if filter.Contains != nil {
+			c := model.ReportContains(strings.ToLower(string(*filter.Contains)))
+			domainFilter.Contains = &c
 		}
 	}
 
