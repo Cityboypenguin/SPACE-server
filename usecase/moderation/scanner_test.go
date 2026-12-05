@@ -281,7 +281,7 @@ func TestImageFrames_AnimatedGIF(t *testing.T) {
 	if err := gif.EncodeAll(&buf, g); err != nil {
 		t.Fatal(err)
 	}
-	frames, err := imageFrames("image/gif", buf.Bytes())
+	frames, err := ImageFrames("image/gif", buf.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestImageFrames_AnimatedGIF(t *testing.T) {
 }
 
 func TestImageFrames_RejectsUnsupported(t *testing.T) {
-	if _, err := imageFrames("image/svg+xml", []byte("<svg/>")); !errors.Is(err, errUnsupportedImage) {
+	if _, err := ImageFrames("image/svg+xml", []byte("<svg/>")); !errors.Is(err, errUnsupportedImage) {
 		t.Fatalf("err = %v, want errUnsupportedImage", err)
 	}
 }

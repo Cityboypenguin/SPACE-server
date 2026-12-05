@@ -76,7 +76,7 @@ func moderationSelect(placement model.MediaPlacement, target, thumbnail, from, w
 		WHERE ` + where + moderationNotScanned
 }
 
-// moderationImageTypes は判定できる画像の形式（usecase/moderation の imageFrames と同じ）。
+// moderationImageTypes は判定できる画像の形式（usecase/moderation の ImageFrames と同じ）。
 // SVG は絵に描かないと判定できないので、今は対象にしない（docs/content-moderation.md の限界）。
 const moderationImageTypes = `('image/jpeg', 'image/png', 'image/gif', 'image/webp')`
 

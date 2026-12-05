@@ -267,7 +267,7 @@ func (s *Scanner) frames(ctx context.Context, c model.ModerationCandidate) ([][]
 		if err != nil {
 			return nil, 0, err
 		}
-		jpegs, err := imageFrames(c.ContentType, data)
+		jpegs, err := ImageFrames(c.ContentType, data)
 		if err != nil {
 			return nil, 0, fmt.Errorf("prepare the image: %w", err)
 		}
@@ -290,7 +290,7 @@ func (s *Scanner) frames(ctx context.Context, c model.ModerationCandidate) ([][]
 			thumb, err := s.read(ctx, c.ThumbnailKey, s.d.MaxThumbnailBytes)
 			if err == nil {
 				var tj [][]byte
-				if tj, err = imageFrames("image/jpeg", thumb); err == nil && len(tj) == 1 {
+				if tj, err = ImageFrames("image/jpeg", thumb); err == nil && len(tj) == 1 {
 					return append([][]byte{tj[0]}, frames...), 0, nil
 				}
 			}

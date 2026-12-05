@@ -28,9 +28,10 @@ const (
 // errUnsupportedImage は判定できない形式（SVG など）。
 var errUnsupportedImage = errors.New("unsupported image type")
 
-// imageFrames は保存されている画像を、判定に送る JPEG（長辺 frameMaxSide 以下）にする。
+// ImageFrames は保存されている画像を、判定に送る JPEG（長辺 frameMaxSide 以下）にする。
 // 動く GIF は最大 maxGIFFrames コマを均等に選ぶ（後ろのコマに隠したものを見落とさないため）。
-func imageFrames(contentType string, data []byte) ([][]byte, error) {
+// 学習用の画面（lab）も前処理を本番と揃えるためにこれを呼ぶ（docs/content-moderation.md）。
+func ImageFrames(contentType string, data []byte) ([][]byte, error) {
 	var (
 		cfg image.Config
 		err error
