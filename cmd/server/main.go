@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	moderationusecase "github.com/Cityboypenguin/SPACE-server/usecase/moderation"
 	videousecase "github.com/Cityboypenguin/SPACE-server/usecase/video"
 	"net/http"
 	"os"
@@ -25,6 +27,7 @@ import (
 	infracache "github.com/Cityboypenguin/SPACE-server/infra/cache"
 	infraffmpeg "github.com/Cityboypenguin/SPACE-server/infra/ffmpeg"
 	miniorepo "github.com/Cityboypenguin/SPACE-server/infra/minio"
+	inframoderator "github.com/Cityboypenguin/SPACE-server/infra/moderator"
 	"github.com/Cityboypenguin/SPACE-server/infra/mysql"
 	infraredis "github.com/Cityboypenguin/SPACE-server/infra/redis"
 	infrasmtp "github.com/Cityboypenguin/SPACE-server/infra/smtp"
@@ -323,6 +326,9 @@ func main() {
 	if videoProcessor != nil {
 		enqueueVideo = videoProcessor.Enqueue
 	}
+	// AI による判定（docs/content-moderation.md）。MODERATOR_URL が無ければ動かさない。
+	// 第1段階は判定して記録するだけで、利用者の見え方は変えない。
+	moderationScanner := newModerationScanner(database, storageRepository, messageStorageRepository, videoStorageRepository)
 	videoService := videousecase.NewService(videousecase.Deps{
 		Videos:   videoRepository,
 		Settings: mysql.NewMySQLSystemSettingRepository(database),
@@ -1191,6 +1197,13 @@ func main() {
 			videoProcessor.Run(accountPurgeCtx)
 		}
 	}()
+	moderationDone := make(chan struct{})
+	go func() {
+		defer close(moderationDone)
+		if moderationScanner != nil {
+			moderationScanner.Run(accountPurgeCtx)
+		}
+	}()
 	go func() {
 		defer close(videoPurgeDone)
 		(&dailyjob.Runner{
@@ -1235,6 +1248,11 @@ func main() {
 	case <-videoProcessDone:
 	case <-shutdownCtx.Done():
 		logger.Log.Error().Err(shutdownCtx.Err()).Msg("video processing did not stop before shutdown")
+	}
+	select {
+	case <-moderationDone:
+	case <-shutdownCtx.Done():
+		logger.Log.Error().Err(shutdownCtx.Err()).Msg("moderation did not stop before shutdown")
 	}
 	select {
 	case <-videoPurgeDone:
@@ -1356,6 +1374,54 @@ func newVideoProcessor(isProd bool, videos repository.VideoRepository, files vid
 		NewKey:     upload.ReencodedVideoKeyFor,
 		MaxBytes:   upload.VideoMaxBytes,
 		Workers:    positiveIntEnv("VIDEO_TRANSCODE_WORKERS", 1),
+	})
+}
+
+// newModerationScanner は AI による判定（docs/content-moderation.md）を用意する。
+//
+// MODERATOR_URL（判定サービスの場所。例 http://moderator:8090）が無ければ nil を返し、判定しない。
+// あれば MODERATOR_TOKEN（共有の秘密）も要る。ffmpeg が無ければ画像だけを判定する。
+// 判定はモデルの版ごとに1度で、見回りで拾い直すので、moderator が止まっていても投稿は止まらない。
+func newModerationScanner(db *sql.DB, public, private, videos repository.StorageRepository) *moderationusecase.Scanner {
+	url := strings.TrimSpace(os.Getenv("MODERATOR_URL"))
+	if url == "" {
+		logger.Log.Info().Msg("MODERATOR_URL is not set; AI moderation is off")
+		return nil
+	}
+	token := strings.TrimSpace(os.Getenv("MODERATOR_TOKEN"))
+	if token == "" {
+		logger.Log.Fatal().Msg("MODERATOR_TOKEN must be set when MODERATOR_URL is set")
+	}
+	var frames moderationusecase.FrameExtractor
+	if t, err := infraffmpeg.New(positiveIntEnv("MODERATION_FFMPEG_THREADS", 1)); err == nil {
+		frames = t
+	} else {
+		logger.Log.Warn().Err(err).Msg("ffmpeg is not available; only images will be scanned")
+	}
+	// 画像・動画は種類ごとに置き場が違う（公開・非公開・動画用）。キーの種類で選ぶ。
+	read := func(ctx context.Context, key string, limit int64) ([]byte, error) {
+		kind, ok := upload.KindForObjectKey(key)
+		if !ok {
+			return nil, fmt.Errorf("unknown object key: %s", key)
+		}
+		store := public
+		switch {
+		case kind.Video:
+			store = videos
+		case kind.Private:
+			store = private
+		}
+		b, _, err := store.ObjectHead(ctx, key, limit)
+		return b, err
+	}
+	return moderationusecase.NewScanner(moderationusecase.Deps{
+		Repo:              mysql.NewMySQLModerationRepository(db),
+		Classifier:        inframoderator.New(url, token),
+		Frames:            frames,
+		Read:              read,
+		MaxVideoBytes:     upload.VideoMaxBytes,
+		MaxImageBytes:     upload.Media.MaxBytes,
+		MaxThumbnailBytes: upload.VideoThumbnail.MaxBytes,
 	})
 }
 

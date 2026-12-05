@@ -1,0 +1,8 @@
+# イメージに入れるのはコードとモデルの入手手順だけ（学習・計測用の画像を混ぜない）。
+*
+!Dockerfile
+!requirements.txt
+!LICENSES.md
+!app/
+!build/
+**/__pycache__

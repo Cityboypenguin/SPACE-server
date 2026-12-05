@@ -1,0 +1,23 @@
+{
+  "falconsai_nsfw": {
+    "license": "Apache-2.0",
+    "source": "https://huggingface.co/Falconsai/nsfw_image_detection (revision 96cb0d0342c7afb80cab76ecc58b265fa44da256)",
+    "base_url": "https://huggingface.co/Falconsai/nsfw_image_detection/resolve/96cb0d0342c7afb80cab76ecc58b265fa44da256",
+    "files": {
+      "config.json": "cd8c0a19566f199b5c64da402f1d6a9daf80d094fe6536befb060a2cc59449c2",
+      "model.safetensors": "97b2ce64ec146884b37f98ee7944ca4891aa72f6827dc0cb10684a1cbecd5830"
+    }
+  },
+  "clip_vit_b32_vision": {
+    "license": "MIT",
+    "source": "https://huggingface.co/Xenova/clip-vit-base-patch32 onnx/vision_model_quantized.onnx (revision 6b7c523703ae26e39be4b03774966f8571c7f523; OpenAI CLIP ViT-B/32)",
+    "url": "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model_quantized.onnx",
+    "sha256": "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"
+  },
+  "opennsfw2": {
+    "license": "MIT (weights from Yahoo open_nsfw, BSD-2-Clause)",
+    "source": "https://github.com/bhky/opennsfw2/releases/tag/v0.1.0",
+    "url": "https://github.com/bhky/opennsfw2/releases/download/v0.1.0/open_nsfw_weights.h5",
+    "sha256": "14ca261f48bdd88c1eecba96a761bd1579b523adae1b749b0a4ffd8b7ed8babe"
+  }
+}

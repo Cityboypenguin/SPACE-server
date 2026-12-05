@@ -43,6 +43,14 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME}
       SMTP_PASSWORD: ${SMTP_PASSWORD}
       SMTP_FROM: ${SMTP_FROM}
+      # AI による判定（docs/content-moderation.md）。使うときは
+      #   docker compose --profile moderation up
+      # で moderator も起動し、.env に MODERATOR_URL=http://moderator:8090 を書く。空なら判定しない。
+      MODERATOR_URL: ${MODERATOR_URL:-}
+      MODERATOR_TOKEN: ${MODERATOR_TOKEN:-local-dev-moderator-token}
+    networks:
+      - default
+      - moderation
     depends_on:
       mysql:
         condition: service_healthy
@@ -120,6 +128,30 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # 判定サービス。重い（イメージ 1.4GB、メモリ 600MB ほど）ので、--profile moderation のときだけ起動する。
+  # 外へ出られない内部ネットワークにだけ置く（画像を外へ送らない。ONNX Runtime の利用状況の送信も塞ぐ）。
+  moderator:
+    profiles: ["moderation"]
+    build: ./moderator
+    environment:
+      MODERATOR_TOKEN: ${MODERATOR_TOKEN:-local-dev-moderator-token}
+      MODERATOR_THREADS: ${MODERATOR_THREADS:-1}
+    networks:
+      - moderation
+    cpus: 1.0
+    mem_limit: 1536m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  moderation:
+    internal: true
 
 volumes:
   mysql_data:

@@ -25,6 +25,8 @@ require (
 	golang.org/x/sync v0.24.0
 )
 
+require golang.org/x/image v0.47.0
+
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/internal v1.11.2 // indirect

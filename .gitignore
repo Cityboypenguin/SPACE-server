@@ -82,3 +82,16 @@ ehthumbs.db
 course-purge*.json
 revocations*.json
 __pycache__/
+
+# ====================
+# 判定（moderator）の学習・計測に使う画像・動画と、その特徴量
+# リポジトリの外（同期されないフォルダー）に置くのが原則。誤って置いたときの備え。
+# ====================
+moderator/local-data/
+moderator/**/*.jpg
+moderator/**/*.jpeg
+moderator/**/*.png
+moderator/**/*.webp
+moderator/**/*.gif
+moderator/**/*.mp4
+moderator/**/*.onnx
