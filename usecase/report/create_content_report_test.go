@@ -417,3 +417,22 @@ func TestCreateContentReport_CopiesTheVideoOfAMessage(t *testing.T) {
 		t.Errorf("question report looked up a video")
 	}
 }
+
+// 管理者 1 は、利用者 1 の書いたものを通報できる（番号が同じだけの別人）。
+func TestCreateContentReport_AdministratorWithTheAuthorsNumber(t *testing.T) {
+	f := newContentReportFixture(model.RoomTypeCourse)
+	f.deps.Messages = &fakeMessageReader{msg: &model.Message{ID: 9, RoomID: 5, UserID: 1}}
+	_, err := NewCreateContentReportUsecase(f.deps).Execute(context.Background(), CreateContentReportInput{
+		ReporterID:   1,
+		ReporterKind: model.ReporterAdministrator,
+		TargetType:   model.TargetMessage,
+		TargetID:     9,
+		Reason:       "SPAM",
+	})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if f.repo.saved == nil || f.repo.saved.ReporterKind != model.ReporterAdministrator {
+		t.Fatalf("saved = %+v, want an administrator's report", f.repo.saved)
+	}
+}

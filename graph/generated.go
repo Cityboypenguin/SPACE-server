@@ -1156,17 +1156,19 @@ type ComplexityRoot struct {
 	}
 
 	UserReport struct {
-		Content         func(childComplexity int) int
-		CreatedAt       func(childComplexity int) int
-		CustomReason    func(childComplexity int) int
-		ID              func(childComplexity int) int
-		Reason          func(childComplexity int) int
-		ReportedContent func(childComplexity int) int
-		Reporter        func(childComplexity int) int
-		Status          func(childComplexity int) int
-		TargetID        func(childComplexity int) int
-		TargetType      func(childComplexity int) int
-		UpdatedAt       func(childComplexity int) int
+		Content               func(childComplexity int) int
+		CreatedAt             func(childComplexity int) int
+		CustomReason          func(childComplexity int) int
+		ID                    func(childComplexity int) int
+		Reason                func(childComplexity int) int
+		ReportedContent       func(childComplexity int) int
+		Reporter              func(childComplexity int) int
+		ReporterAdministrator func(childComplexity int) int
+		ReporterKind          func(childComplexity int) int
+		Status                func(childComplexity int) int
+		TargetID              func(childComplexity int) int
+		TargetType            func(childComplexity int) int
+		UpdatedAt             func(childComplexity int) int
 	}
 
 	UserTimetableProfile struct {
@@ -7873,6 +7875,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UserReport.Reporter(childComplexity), true
+	case "UserReport.reporterAdministrator":
+		if e.ComplexityRoot.UserReport.ReporterAdministrator == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserReport.ReporterAdministrator(childComplexity), true
+	case "UserReport.reporterKind":
+		if e.ComplexityRoot.UserReport.ReporterKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserReport.ReporterKind(childComplexity), true
 	case "UserReport.status":
 		if e.ComplexityRoot.UserReport.Status == nil {
 			break
@@ -10008,8 +10022,12 @@ func (ec *executionContext) childFields_UserReport(ctx context.Context, field gr
 	switch field.Name {
 	case "ID":
 		return ec.fieldContext_UserReport_ID(ctx, field)
+	case "reporterKind":
+		return ec.fieldContext_UserReport_reporterKind(ctx, field)
 	case "reporter":
 		return ec.fieldContext_UserReport_reporter(ctx, field)
+	case "reporterAdministrator":
+		return ec.fieldContext_UserReport_reporterAdministrator(ctx, field)
 	case "targetType":
 		return ec.fieldContext_UserReport_targetType(ctx, field)
 	case "targetID":
@@ -40310,6 +40328,29 @@ func (ec *executionContext) fieldContext_UserReport_ID(_ context.Context, field 
 	return graphql.NewScalarFieldContext("UserReport", field, false, false, "ID")
 }
 
+func (ec *executionContext) _UserReport_reporterKind(ctx context.Context, field graphql.CollectedField, obj *model.UserReport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UserReport_reporterKind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReporterKind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.ReporterKind) graphql.Marshaler {
+			return ec.marshalNReporterKind2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReporterKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UserReport_reporterKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UserReport", field, false, false, "ReporterKind")
+}
+
 func (ec *executionContext) _UserReport_reporter(ctx context.Context, field graphql.CollectedField, obj *model.UserReport) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40323,10 +40364,10 @@ func (ec *executionContext) _UserReport_reporter(ctx context.Context, field grap
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.User) graphql.Marshaler {
-			return ec.marshalNUser2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐUser(ctx, selections, v)
+			return ec.marshalOUser2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐUser(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_UserReport_reporter(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -40337,6 +40378,38 @@ func (ec *executionContext) fieldContext_UserReport_reporter(_ context.Context, 
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_User(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _UserReport_reporterAdministrator(ctx context.Context, field graphql.CollectedField, obj *model.UserReport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UserReport_reporterAdministrator(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReporterAdministrator, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Administrator) graphql.Marshaler {
+			return ec.marshalOAdministrator2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐAdministrator(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_UserReport_reporterAdministrator(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "UserReport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Administrator(ctx, field)
 		},
 	}
 	return fc, nil
@@ -44059,7 +44132,7 @@ func (ec *executionContext) unmarshalInputReportSearchFilter(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"status", "targetType", "reporterID"}
+	fieldsInOrder := [...]string{"status", "targetType", "reporterID", "reporterKind"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -44087,6 +44160,13 @@ func (ec *executionContext) unmarshalInputReportSearchFilter(ctx context.Context
 				return it, err
 			}
 			it.ReporterID = data
+		case "reporterKind":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("reporterKind"))
+			data, err := ec.unmarshalOReporterKind2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReporterKind(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ReporterKind = data
 		}
 	}
 	return it, nil
@@ -51894,9 +51974,19 @@ func (ec *executionContext) _UserReport(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "reporterKind":
+			out.Values[i] = ec._UserReport_reporterKind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "reporter":
 			out.Values[i] = ec._UserReport_reporter(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "reporterAdministrator":
+			out.Values[i] = ec._UserReport_reporterAdministrator(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "targetType":
@@ -54384,6 +54474,16 @@ func (ec *executionContext) marshalNReportTargetType2githubᚗcomᚋCityboypengu
 	return v
 }
 
+func (ec *executionContext) unmarshalNReporterKind2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReporterKind(ctx context.Context, v any) (model.ReporterKind, error) {
+	var res model.ReporterKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNReporterKind2githubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReporterKind(ctx context.Context, sel ast.SelectionSet, v model.ReporterKind) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNRoom2ᚕᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐRoomᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Room) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -55386,6 +55486,22 @@ func (ec *executionContext) marshalOReportedVideo2ᚖgithubᚗcomᚋCityboypengu
 		return graphql.Null
 	}
 	return ec._ReportedVideo(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOReporterKind2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReporterKind(ctx context.Context, v any) (*model.ReporterKind, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.ReporterKind)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOReporterKind2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐReporterKind(ctx context.Context, sel ast.SelectionSet, v *model.ReporterKind) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalORoom2ᚖgithubᚗcomᚋCityboypenguinᚋSPACEᚑserverᚋgraphᚋmodelᚐRoom(ctx context.Context, sel ast.SelectionSet, v *model.Room) graphql.Marshaler {

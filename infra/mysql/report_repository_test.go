@@ -20,6 +20,7 @@ func TestReportRepository_ReportedContentIsEncryptedAndRoundTrips(t *testing.T) 
 			target_type VARCHAR(50) NOT NULL,
 			target_id VARCHAR(255) NOT NULL,
 			reporter_id BIGINT NOT NULL,
+			reporter_kind VARCHAR(20) NOT NULL DEFAULT 'user',
 			reason VARCHAR(100) NOT NULL,
 			custom_reason TEXT,
 			content TEXT NULL,
@@ -82,6 +83,29 @@ func TestReportRepository_ReportedContentIsEncryptedAndRoundTrips(t *testing.T) 
 	if total != 1 || len(items) != 1 || items[0].ReportedContent == nil {
 		t.Fatalf("Search = %d items, total %d", len(items), total)
 	}
+	if items[0].ReporterKind != model.ReporterUser {
+		t.Fatalf("a report saved without a kind must read back as a user's, got %q", items[0].ReporterKind)
+	}
+
+	// 管理者 1 の通報。利用者 1 の通報として絞り込みに混ざってはいけない。
+	if err := repo.Save(ctx, &model.Report{
+		ID: "admin1", ReporterID: 1, ReporterKind: model.ReporterAdministrator, TargetType: model.TargetPost, TargetID: "4",
+		Reason: "SPAM", Status: model.StatusPending, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("Save admin report: %v", err)
+	}
+	adminReport, err := repo.FindByID(ctx, "admin1")
+	if err != nil || adminReport == nil || adminReport.ReporterKind != model.ReporterAdministrator {
+		t.Fatalf("admin report = %+v, err %v", adminReport, err)
+	}
+	userID := int64(1)
+	items, total, err = repo.Search(ctx, &model.ReportSearchFilter{ReporterID: &userID}, repository.PageQuery{Limit: 10, WithTotal: true})
+	if err != nil {
+		t.Fatalf("Search by reporter: %v", err)
+	}
+	if total != 1 || len(items) != 1 || items[0].ID != "r1" {
+		t.Fatalf("Search by user 1 = %d items (total %d); the administrator's report must not be included", len(items), total)
+	}
 }
 
 func TestReportRepository_RepointReportedMedia(t *testing.T) {
@@ -91,6 +115,7 @@ func TestReportRepository_RepointReportedMedia(t *testing.T) {
 			target_type VARCHAR(50) NOT NULL,
 			target_id VARCHAR(255) NOT NULL,
 			reporter_id BIGINT NOT NULL,
+			reporter_kind VARCHAR(20) NOT NULL DEFAULT 'user',
 			reason VARCHAR(100) NOT NULL,
 			custom_reason TEXT,
 			content TEXT NULL,

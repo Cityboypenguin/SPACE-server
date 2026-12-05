@@ -88,9 +88,20 @@ enum ReportTargetType {
   THREAD
 }
 
+# 通報した人の種類。
+enum ReporterKind {
+  USER
+  ADMINISTRATOR
+}
+
 type UserReport {
   ID: ID!
-  reporter: User!
+  reporterKind: ReporterKind!
+  # 通報した利用者。管理者の通報では null（reporterAdministrator を見る）。
+  # 退会した利用者は「退会済み」の表示になる。
+  reporter: User
+  # 通報した管理者。利用者の通報、または管理者が削除済みなら null。
+  reporterAdministrator: Administrator
   targetType: ReportTargetType!
   targetID: ID!
   reason: String!
@@ -141,7 +152,9 @@ type ReportNotificationRecipient {
 input ReportSearchFilter {
   status: ReportStatus
   targetType: ReportTargetType
+  # 通報した利用者。管理者の通報は含まない。
   reporterID: ID
+  reporterKind: ReporterKind
 }
 
 input CreateReportInput {

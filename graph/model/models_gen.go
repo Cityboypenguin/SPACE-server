@@ -828,9 +828,10 @@ type ReportPage struct {
 }
 
 type ReportSearchFilter struct {
-	Status     *ReportStatus     `json:"status,omitempty"`
-	TargetType *ReportTargetType `json:"targetType,omitempty"`
-	ReporterID *string           `json:"reporterID,omitempty"`
+	Status       *ReportStatus     `json:"status,omitempty"`
+	TargetType   *ReportTargetType `json:"targetType,omitempty"`
+	ReporterID   *string           `json:"reporterID,omitempty"`
+	ReporterKind *ReporterKind     `json:"reporterKind,omitempty"`
 }
 
 type ReportedContent struct {
@@ -1022,17 +1023,19 @@ type UserPage struct {
 }
 
 type UserReport struct {
-	ID              string           `json:"ID"`
-	Reporter        *User            `json:"reporter"`
-	TargetType      ReportTargetType `json:"targetType"`
-	TargetID        string           `json:"targetID"`
-	Reason          string           `json:"reason"`
-	CustomReason    *string          `json:"customReason,omitempty"`
-	Status          ReportStatus     `json:"status"`
-	CreatedAt       string           `json:"createdAt"`
-	UpdatedAt       string           `json:"updatedAt"`
-	Content         *string          `json:"content,omitempty"`
-	ReportedContent *ReportedContent `json:"reportedContent,omitempty"`
+	ID                    string           `json:"ID"`
+	ReporterKind          ReporterKind     `json:"reporterKind"`
+	Reporter              *User            `json:"reporter,omitempty"`
+	ReporterAdministrator *Administrator   `json:"reporterAdministrator,omitempty"`
+	TargetType            ReportTargetType `json:"targetType"`
+	TargetID              string           `json:"targetID"`
+	Reason                string           `json:"reason"`
+	CustomReason          *string          `json:"customReason,omitempty"`
+	Status                ReportStatus     `json:"status"`
+	CreatedAt             string           `json:"createdAt"`
+	UpdatedAt             string           `json:"updatedAt"`
+	Content               *string          `json:"content,omitempty"`
+	ReportedContent       *ReportedContent `json:"reportedContent,omitempty"`
 }
 
 type UserTimetableProfile struct {
@@ -1940,6 +1943,61 @@ func (e *ReportTargetType) UnmarshalJSON(b []byte) error {
 }
 
 func (e ReportTargetType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ReporterKind string
+
+const (
+	ReporterKindUser          ReporterKind = "USER"
+	ReporterKindAdministrator ReporterKind = "ADMINISTRATOR"
+)
+
+var AllReporterKind = []ReporterKind{
+	ReporterKindUser,
+	ReporterKindAdministrator,
+}
+
+func (e ReporterKind) IsValid() bool {
+	switch e {
+	case ReporterKindUser, ReporterKindAdministrator:
+		return true
+	}
+	return false
+}
+
+func (e ReporterKind) String() string {
+	return string(e)
+}
+
+func (e *ReporterKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReporterKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReporterKind", str)
+	}
+	return nil
+}
+
+func (e ReporterKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReporterKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReporterKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
