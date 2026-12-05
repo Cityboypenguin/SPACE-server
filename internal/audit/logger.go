@@ -13,7 +13,8 @@ import (
 // WithActor enriches a zerolog event with actor identity fields from the request context.
 func WithActor(ev *zerolog.Event, ctx context.Context) *zerolog.Event {
 	if claims, ok := auth.ClaimsFromContext(ctx); ok {
-		return ev.Int64("actor_id", claims.ID).Str("actor_role", claims.Role)
+		// 管理者は administrators 表の ID を残す。actor_role で表を見分ける。
+		return ev.Int64("actor_id", claims.ActorID()).Str("actor_role", claims.Role)
 	}
 	return ev.Str("actor_id", "anonymous").Str("actor_role", "anonymous")
 }

@@ -59,7 +59,7 @@ func (u *CreateAnnouncementUseCase) Execute(ctx context.Context, input CreateAnn
 	a := &model.Announcement{
 		Title:     title,
 		Body:      body,
-		AdminID:   claims.ID,
+		AdminID:   claims.ActorID(),
 		CreatedAt: time.Now(),
 	}
 

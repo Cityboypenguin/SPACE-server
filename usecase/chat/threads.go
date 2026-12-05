@@ -234,7 +234,7 @@ func (s *ThreadService) Delete(ctx context.Context, id int64) (*model.Room, erro
 	}
 	err = s.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		if announcementID != 0 {
-			if _, err := s.Writers.system.SoftDeleteMessage(ctx, announcementID, claims.ID); err != nil {
+			if _, err := s.Writers.system.SoftDeleteMessage(ctx, announcementID, claims.ActorID()); err != nil {
 				return err
 			}
 		}

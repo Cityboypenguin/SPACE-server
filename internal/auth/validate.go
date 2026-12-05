@@ -89,5 +89,7 @@ func ValidateAndVerifyToken(
 		}
 	}
 
-	return claims, nil
+	// 呼び出し側はこの後 WithClaims で ctx に載せるが、その前に ID を使う経路
+	// （WebSocket の接続数の上限など）もあるので、ここで ctx に載せる形にしておく。
+	return asContextClaims(claims), nil
 }

@@ -38,8 +38,9 @@ func GraphQLIPRateLimit(store echoMiddleware.RateLimiterStore) echo.MiddlewareFu
 // JWTAuth より後に置くこと（前に置くと全員が未ログイン扱いになる）。
 func GraphQLRateLimit(store echoMiddleware.RateLimiterStore) echo.MiddlewareFunc {
 	return newGraphQLRateLimit(store, GraphQLRateLimitRate, GraphQLRateLimitBurst, func(c echo.Context) string {
-		if claims, ok := auth.ClaimsFromContext(c.Request().Context()); ok && claims.ID != 0 {
-			return fmt.Sprintf("user:%s:%d", claims.Role, claims.ID)
+		// 管理者は ID が 0 なので ActorID（administrators 表の ID）で数える。
+		if claims, ok := auth.ClaimsFromContext(c.Request().Context()); ok && claims.ActorID() != 0 {
+			return fmt.Sprintf("user:%s:%d", claims.Role, claims.ActorID())
 		}
 		return "anon:" + c.RealIP()
 	})

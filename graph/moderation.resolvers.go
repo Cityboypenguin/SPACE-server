@@ -65,7 +65,7 @@ func (r *mutationResolver) CreateReport(ctx context.Context, input gqlmodel.Crea
 	switch input.TargetType {
 	case gqlmodel.ReportTargetTypeMessage, gqlmodel.ReportTargetTypeQuestion, gqlmodel.ReportTargetTypeAnswer, gqlmodel.ReportTargetTypePoll, gqlmodel.ReportTargetTypeThread:
 		res, err = r.CreateContentReportUsecase.Execute(ctx, report.CreateContentReportInput{
-			ReporterID:   claims.ID,
+			ReporterID:   claims.ActorID(),
 			ReporterKind: reporterKind,
 			TargetType:   model.ReportTargetType(input.TargetType),
 			TargetID:     numericTargetID,
@@ -83,7 +83,7 @@ func (r *mutationResolver) CreateReport(ctx context.Context, input gqlmodel.Crea
 			}
 		}
 		res, err = r.CreateReportUsecase.Execute(ctx, report.CreateReportInput{
-			ReporterID:   claims.ID,
+			ReporterID:   claims.ActorID(),
 			ReporterKind: reporterKind,
 			TargetType:   model.ReportTargetType(input.TargetType),
 			TargetID:     fmt.Sprintf("%d", numericTargetID),
@@ -110,7 +110,7 @@ func (r *mutationResolver) CreateReport(ctx context.Context, input gqlmodel.Crea
 	}
 	// reportedContent は返さない。通報時点の写しは管理画面（getReport）で読む。
 	if reporterKind == model.ReporterAdministrator {
-		admin, err := r.GetAdministratorByIDUseCase.Execute(ctx, claims.ID)
+		admin, err := r.GetAdministratorByIDUseCase.Execute(ctx, claims.AdministratorID)
 		if err != nil || admin == nil {
 			return nil, fmt.Errorf("failed to fetch reporter")
 		}

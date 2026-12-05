@@ -37,7 +37,8 @@ func JWTAuth(revokedTokenRepo repository.RevokedTokenRepository, userRepo reposi
 			ctx = auth.WithToken(ctx, tokenStr)
 			c.SetRequest(c.Request().WithContext(ctx))
 
-			if activity != nil {
+			// 管理者は利用者ではないので、利用者の活動として数えない（ID は 0）。
+			if activity != nil && claims.ID != 0 {
 				activity.Record(ctx, claims.ID)
 			}
 

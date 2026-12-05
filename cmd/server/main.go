@@ -1063,7 +1063,7 @@ func main() {
 			var userID int64
 			var token string
 			if claims, ok := auth.ClaimsFromContext(ctx); ok {
-				userID = claims.ID
+				userID = wsLimiterKey(claims)
 				token, _ = auth.TokenFromContext(ctx)
 			} else {
 				authHeader := authHeaderFromInitPayload(initPayload)
@@ -1077,7 +1077,7 @@ func main() {
 				}
 				ctx = auth.WithClaims(ctx, claims)
 				ctx = auth.WithToken(ctx, tokenStr)
-				userID = claims.ID
+				userID = wsLimiterKey(claims)
 				token = tokenStr
 			}
 
@@ -1529,4 +1529,14 @@ func bootstrapInitialAdmin(ctx context.Context, adminRepo repository.Administrat
 
 	logger.Log.Info().Str("email", email).Msg("initial administrator created")
 	return nil
+}
+
+// wsLimiterKey は WebSocket の接続数を数える単位。管理者は ID が 0 なので、
+// administrators 表の ID を負の数にして利用者の番号と分ける（全管理者が同じ枠を
+// 取り合わないように）。
+func wsLimiterKey(claims *auth.Claims) int64 {
+	if claims.IsAdministrator() {
+		return -claims.AdministratorID
+	}
+	return claims.ID
 }

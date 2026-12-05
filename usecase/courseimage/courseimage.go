@@ -126,7 +126,7 @@ func (s *Service) Delete(ctx context.Context, mediaID int64) error {
 		RoomID: img.RoomID, CourseName: img.CourseName, Uploader: img.Uploader,
 		RemovedKey: removedKey, OriginalKey: img.Media.StorageKey, ContentType: img.Media.ContentType,
 		Width: img.Media.Width, Height: img.Media.Height, CreatedAt: img.Media.CreatedAt,
-		RemovedAt: s.now(), RemovedBy: claims.ID,
+		RemovedAt: s.now(), RemovedBy: claims.ActorID(),
 	}); err != nil {
 		return err
 	}

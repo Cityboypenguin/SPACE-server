@@ -170,7 +170,7 @@ func (s *Service) AdminRemove(ctx context.Context, mediaID int64) error {
 	if v == nil {
 		return apperr.NotFound("動画が見つかりません")
 	}
-	return s.d.Videos.MarkVideoRemoved(ctx, mediaID, model.VideoRemovedByAdmin, claims.ID, s.d.Now())
+	return s.d.Videos.MarkVideoRemoved(ctx, mediaID, model.VideoRemovedByAdmin, claims.ActorID(), s.d.Now())
 }
 
 // Stats は管理画面に出す量の集計。

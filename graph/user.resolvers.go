@@ -13,6 +13,7 @@ import (
 	"time"
 
 	gqlmodel "github.com/Cityboypenguin/SPACE-server/graph/model"
+	"github.com/Cityboypenguin/SPACE-server/internal/apperr"
 	"github.com/Cityboypenguin/SPACE-server/internal/logger"
 	"github.com/Cityboypenguin/SPACE-server/model"
 	messageusecase "github.com/Cityboypenguin/SPACE-server/usecase/message"
@@ -377,6 +378,11 @@ func (r *queryResolver) Me(ctx context.Context) (*gqlmodel.UserAccount, error) {
 	claims, err := requireAuth(ctx)
 	if err != nil {
 		return nil, err
+	}
+
+	// 管理者（administrators 表）には利用者のアカウントが無い。
+	if claims.IsAdministrator() {
+		return nil, apperr.Forbidden("管理者のアカウントには利用者のプロフィールがありません")
 	}
 
 	// 本人ぶんなので連絡先込みで引く（me は UserAccount）。
