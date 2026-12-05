@@ -52,6 +52,10 @@ func toGraphVideo(view videousecase.View) *gqlmodel.Video {
 		u := view.ThumbnailURL
 		out.ThumbnailURL = &u
 	}
+	if view.RestorableUntil != nil {
+		u := view.RestorableUntil.UTC().Format(time.RFC3339)
+		out.RestorableUntil = &u
+	}
 	return out
 }
 

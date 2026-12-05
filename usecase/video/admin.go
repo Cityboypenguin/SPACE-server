@@ -173,6 +173,45 @@ func (s *Service) AdminRemove(ctx context.Context, mediaID int64) error {
 	return s.d.Videos.MarkVideoRemoved(ctx, mediaID, model.VideoRemovedByAdmin, claims.ActorID(), s.d.Now())
 }
 
+// AdminRestore は管理者が外した動画を元に戻す。実体を消すまでの猶予（PurgeGraceDays）の
+// 間だけ戻せる。投稿者が外したもの・投稿ごと削除されたものは戻さない（投稿者の操作なので）。
+func (s *Service) AdminRestore(ctx context.Context, mediaID int64) error {
+	if _, err := authz.RequireAdmin(ctx); err != nil {
+		return err
+	}
+	p, err := s.Policy(ctx)
+	if err != nil {
+		return disabledErr(err)
+	}
+	v, _, err := s.d.Videos.GetVideo(ctx, mediaID)
+	if err != nil {
+		return err
+	}
+	if v == nil {
+		return apperr.NotFound("動画が見つかりません")
+	}
+	if v.RemovedReason == nil || *v.RemovedReason != model.VideoRemovedByAdmin {
+		return apperr.InvalidInput("管理者が外した動画ではないため、元に戻せません")
+	}
+	ok, err := s.d.Videos.RestoreAdminRemovedVideo(ctx, mediaID, s.d.Now().Add(-p.PurgeGrace()))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return apperr.InvalidInput("猶予が過ぎてファイルが削除されるため、元に戻せません")
+	}
+	return nil
+}
+
+// RestorableUntil は管理者が外した動画を元に戻せる期限。戻せないものは nil。
+func (v View) restorableUntil(p Policy) *time.Time {
+	if v.Video.RemovedAt == nil || v.Video.RemovedReason == nil || *v.Video.RemovedReason != model.VideoRemovedByAdmin || v.Video.PurgedAt != nil {
+		return nil
+	}
+	until := v.Video.RemovedAt.Add(p.PurgeGrace())
+	return &until
+}
+
 // Stats は管理画面に出す量の集計。
 type Stats struct {
 	Policy        Policy

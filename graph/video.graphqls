@@ -24,6 +24,9 @@ extend type Mutation {
   adminSetVideoSuspended(suspended: Boolean!): VideoSettings!
   # 動画を見えなくする（実体は猶予の後に消える）。
   adminRemoveVideo(videoID: ID!): Boolean!
+  # 管理者が外した動画を元に戻す。実体を消すまでの猶予の間だけ（Video.restorableUntil）。
+  # 投稿者が外したもの・投稿ごと削除されたものは戻せない（INVALID_INPUT）。
+  adminRestoreVideo(videoID: ID!): Boolean!
   # 通報の写しの動画を再生するためのURL。投稿者が退会していても、通報への対応が
   # 終わるまでは再生できる。ファイルが消えていれば NOT_FOUND。
   adminRequestReportedVideoPlayback(reportID: ID!): VideoPlayback!
@@ -81,6 +84,8 @@ type Video {
   expiresAt: String!
   retentionDays: Int!
   createdAt: String!
+  # 管理者が外した動画を元に戻せる期限（RFC3339）。管理者が見るときで、戻せるものだけ入る。
+  restorableUntil: String
 }
 
 type VideoPlayback {

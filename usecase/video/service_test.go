@@ -145,6 +145,15 @@ func (f *fakeVideos) MarkVideoRemoved(_ context.Context, id int64, reason model.
 	return nil
 }
 
+func (f *fakeVideos) RestoreAdminRemovedVideo(_ context.Context, id int64, removedAfter time.Time) (bool, error) {
+	v := f.byID[id]
+	if v == nil || v.RemovedReason == nil || *v.RemovedReason != model.VideoRemovedByAdmin || v.PurgedAt != nil || v.RemovedAt.Before(removedAfter) {
+		return false, nil
+	}
+	v.RemovedAt, v.RemovedReason = nil, nil
+	return true, nil
+}
+
 type fakeStore struct {
 	signed    map[string]time.Time
 	deleted   []string
@@ -576,6 +585,53 @@ func TestAdminRemove_RefusesNonAdminsAndLeavesTheVideo(t *testing.T) {
 	}
 	if err := h.svc.AdminRemove(adminCtx(), 1); err != nil || v.RemovedAt == nil {
 		t.Errorf("admin: err = %v, removed = %v", err, v.RemovedAt)
+	}
+}
+
+// 管理者が外した動画は、実体を消すまでの猶予（ここでは3日）の間だけ元に戻せる。
+// 投稿者が外したもの・猶予を過ぎたもの・管理者以外からの操作は戻さない。
+func TestAdminRestore_OnlyAdminRemovedVideosWithinTheGrace(t *testing.T) {
+	h := newHarness()
+	v := h.addVideo(1, testNow.Add(-time.Hour))
+	if err := h.svc.AdminRemove(adminCtx(), 1); err != nil {
+		t.Fatal(err)
+	}
+
+	view, err := h.svc.ViewOf(adminCtx(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.RestorableUntil == nil || !view.RestorableUntil.Equal(testNow.Add(3*24*time.Hour)) {
+		t.Fatalf("admin view: restorable until %v, want removal + 3 days", view.RestorableUntil)
+	}
+	if view, _ := h.svc.ViewOf(userCtx(), v); view.RestorableUntil != nil {
+		t.Error("users must not see the restore deadline")
+	}
+
+	if err := h.svc.AdminRestore(userCtx(), 1); apperr.CodeOf(err) != apperr.CodeForbidden || v.RemovedAt == nil {
+		t.Fatalf("user: err = %v, removed = %v", err, v.RemovedAt)
+	}
+	if err := h.svc.AdminRestore(adminCtx(), 1); err != nil || v.RemovedAt != nil {
+		t.Fatalf("admin: err = %v, removed = %v", err, v.RemovedAt)
+	}
+
+	author := h.addVideo(2, testNow.Add(-time.Hour))
+	reason := model.VideoRemovedByAuthor
+	removedAt := testNow
+	author.RemovedAt, author.RemovedReason = &removedAt, &reason
+	if err := h.svc.AdminRestore(adminCtx(), 2); apperr.CodeOf(err) != apperr.CodeInvalidInput || author.RemovedAt == nil {
+		t.Errorf("author-removed: err = %v, removed = %v", err, author.RemovedAt)
+	}
+
+	old := h.addVideo(3, testNow.Add(-10*24*time.Hour))
+	adminReason := model.VideoRemovedByAdmin
+	longAgo := testNow.Add(-4 * 24 * time.Hour)
+	old.RemovedAt, old.RemovedReason = &longAgo, &adminReason
+	if view, _ := h.svc.ViewOf(adminCtx(), old); view.RestorableUntil != nil {
+		t.Error("a video past the grace must not offer a restore")
+	}
+	if err := h.svc.AdminRestore(adminCtx(), 3); apperr.CodeOf(err) != apperr.CodeInvalidInput || old.RemovedAt == nil {
+		t.Errorf("past the grace: err = %v, removed = %v", err, old.RemovedAt)
 	}
 }
 

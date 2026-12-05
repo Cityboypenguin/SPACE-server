@@ -528,3 +528,41 @@ func TestVideoRepository_Processing(t *testing.T) {
 		t.Fatalf("failed video picked up again: %v", ids)
 	}
 }
+
+// 管理者が外した動画だけを、removedAfter より後に外したもので、実体が消えていなければ戻す。
+func TestVideoRepository_RestoreAdminRemovedVideo(t *testing.T) {
+	db, cleanup := throwawaySchemaDB(t, "space_video_restore", videoTestDDL)
+	defer cleanup()
+	repo := NewMySQLVideoRepository(db)
+	ctx := context.Background()
+	now := time.Unix(2_000_000_000, 0)
+	cutoff := now.Add(-3 * 24 * time.Hour)
+
+	recent := newTestVideo(t, repo, now, 100)
+	byAuthor := newTestVideo(t, repo, now, 200)
+	old := newTestVideo(t, repo, now, 300)
+	purged := newTestVideo(t, repo, now, 400)
+	_ = repo.MarkVideoRemoved(ctx, recent.MediaID, model.VideoRemovedByAdmin, 1, now)
+	_ = repo.MarkVideoRemoved(ctx, byAuthor.MediaID, model.VideoRemovedByAuthor, 1, now)
+	_ = repo.MarkVideoRemoved(ctx, old.MediaID, model.VideoRemovedByAdmin, 1, cutoff.Add(-time.Second))
+	_ = repo.MarkVideoRemoved(ctx, purged.MediaID, model.VideoRemovedByAdmin, 1, now)
+	_ = repo.MarkVideoPurged(ctx, purged.MediaID, now)
+
+	for _, c := range []struct {
+		name string
+		id   int64
+		want bool
+	}{{"admin-removed", recent.MediaID, true}, {"author-removed", byAuthor.MediaID, false}, {"past the grace", old.MediaID, false}, {"purged", purged.MediaID, false}} {
+		ok, err := repo.RestoreAdminRemovedVideo(ctx, c.id, cutoff)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		v, _, _ := repo.GetVideo(ctx, c.id)
+		if ok != c.want || (v.RemovedAt == nil) != c.want {
+			t.Errorf("%s: restored = %v, removed_at = %v", c.name, ok, v.RemovedAt)
+		}
+		if c.want && v.RemovedReason != nil {
+			t.Errorf("%s: removed reason left behind", c.name)
+		}
+	}
+}
