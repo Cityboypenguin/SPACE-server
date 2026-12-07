@@ -150,6 +150,13 @@ func (r *queryResolver) PresignedVideoThumbnailUploadURL(ctx context.Context) (*
 	if err != nil {
 		return nil, err
 	}
+	if r.VideoService == nil {
+		return nil, fmt.Errorf("video is not configured")
+	}
+	// 動画と同じ確認をする。緊急停止中にサムネイルだけ置けると、停止中も staging に書けてしまう。
+	if err := r.VideoService.CheckUploadAllowed(ctx); err != nil {
+		return nil, err
+	}
 	return r.presignedUploadURL(ctx, upload.VideoThumbnail, strconv.FormatInt(claims.ID, 10), "image/jpeg")
 }
 
