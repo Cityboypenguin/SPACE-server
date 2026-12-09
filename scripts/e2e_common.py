@@ -99,10 +99,11 @@ def upload_video(token, video=None, thumb=None):
             "thumbnailObjectKey": d["presignedVideoThumbnailUploadUrl"]["objectKey"]}
 
 
-def upload_image(token):
-    """投稿用の画像を staging に置き、MediaUploadInput を返す。"""
-    t = ok(gql("query{presignedMediaUploadUrl(contentType:\"image/jpeg\"){uploadUrl objectKey headers{name value}}}",
-               token=token))["presignedMediaUploadUrl"]
+def upload_image(token, query="presignedMediaUploadUrl"):
+    """画像を staging に置き、MediaUploadInput を返す。既定は投稿用。メッセージの添付（DM・チャット）は
+    presignedMessageMediaUploadUrl（非公開の置き場）を渡す。"""
+    t = ok(gql(f"query{{{query}(contentType:\"image/jpeg\"){{uploadUrl objectKey headers{{name value}}}}}}",
+               token=token))[query]
     put(t, test_jpeg("320x180"), "image/jpeg")
     return {"objectKey": t["objectKey"], "contentType": "image/jpeg", "width": 320, "height": 180}
 

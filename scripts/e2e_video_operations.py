@@ -9,10 +9,10 @@
 
 確かめること:
 - 緊急停止: 一般ユーザーは切り替えられない。停止中は API を直接呼んでも動画の投稿（URL の発行・
-  受け入れ）と再生ができない。停止前に出た再生用URLの扱い。他の機能（文章・画像の投稿、メッセージ、
+  受け入れ）と再生ができない。停止前に出た再生用URL・アップロード用URLの扱い。他の機能（文章・画像の投稿、メッセージ、
   通報、ログイン）は止まらない。管理者の確認は続けられる。再開すると元に戻る。
 - 通報と公開の停止: 利用者・管理者の通報、通報の一覧（動画を含むもの）、通報の写しの動画の再生、
-  動画を外す・元に戻す、画像を外す・元に戻す、画像・動画の一覧（DM を含まない・新しい順）。
+  動画を外す・元に戻す、画像を外す・元に戻す、画像・動画の一覧（DM の画像・動画を含まない・新しい順）。
 - 管理者用の操作は、一般ユーザーが呼ぶと forbidden。
 最後に "ALL OK" が出れば成功。
 
@@ -22,8 +22,8 @@
 """
 import time
 
-from e2e_common import (admin_token, denied, err, fetch_status, gql, mysql, new_users, ok, upload_image,
-                        upload_video)
+from e2e_common import (admin_token, denied, err, fetch_status, gql, mysql, new_users, ok, put, test_jpeg,
+                        test_video_bytes, upload_image, upload_video)
 
 results = []
 
@@ -85,6 +85,10 @@ msg_report = ok(gql("mutation($i:CreateReportInput!){createReport(input:$i){ID}}
 staged = upload_video(users["a"])
 # 停止の前に出た再生用URL。
 before = ok(gql(PLAY, {"v": v1}, users["b"]))["requestVideoPlayback"]
+# 停止の前に出たアップロード用URL（まだ PUT しない）。停止の後に使う。
+issued = ok(gql("""query{
+  presignedVideoUploadUrl{uploadUrl objectKey headers{name value}}
+  presignedVideoThumbnailUploadUrl{uploadUrl objectKey headers{name value}}}""", token=users["a"]))
 print("準備: テスト用ユーザー2人、動画つきの投稿、授業チャットの動画と通報、staging の動画、停止前の再生用URL")
 
 try:
@@ -109,6 +113,19 @@ try:
                  {"r": dm, "v": staged}, users["a"])
     check(A, "停止中: メッセージ（DM）にも動画を付けられない", STOPPED in msg, msg)
     check(A, "停止中: 拒否した投稿の動画は保存されていない", video_count() == n_before)
+    # 停止の前に出たアップロード用URLは、停止の後も期限（15分）までは置き場へ PUT できる
+    # （置き場は署名と期限だけで判定し、アプリに問い合わせない）。ただし受け入れで断られ、
+    # 投稿にはならない。置かれたファイルは staging の規則で消える。期限で切れることは
+    # infra/azure/upload_sas_azurite_test.go で確かめる。
+    put(issued["presignedVideoUploadUrl"], test_video_bytes(), "video/mp4")
+    put(issued["presignedVideoThumbnailUploadUrl"], test_jpeg(), "image/jpeg")
+    check(A, "停止中: 停止前に出たアップロード用URLで PUT はできる（期限まで）", True)
+    late = {"objectKey": issued["presignedVideoUploadUrl"]["objectKey"],
+            "thumbnailObjectKey": issued["presignedVideoThumbnailUploadUrl"]["objectKey"]}
+    msg = denied("mutation($i:CreatePostInput!){createPost(input:$i){ID}}",
+                 {"i": {"content": "停止中の動画投稿（停止前のURLで置いた）", "videoInput": late}}, users["a"])
+    check(A, "停止中: そのファイルでも投稿はできない", STOPPED in msg, msg)
+    check(A, "停止中: そのファイルも動画として保存されていない", video_count() == n_before)
     msg = denied(PLAY, {"v": v1}, users["b"])
     check(A, "停止中: 他人の動画を再生できない", STOPPED in msg, msg)
     msg = denied(PLAY, {"v": v1}, users["a"])
@@ -211,6 +228,32 @@ row = next(i for i in lst if i["video"]["ID"] == v1)
 check(C, "通報の対象（投稿）と件数が出る", row["place"]["reportTargetType"] == "POST"
       and row["place"]["reportTargetID"] == p1["ID"] and row["place"]["reportCount"] >= 1,
       f"{row['place']['reportTargetType']} / {row['place']['reportCount']}件")
+
+# 画像も同じ。a が DM に1枚、授業チャットに2枚送り、授業チャットのものだけが出ることを見る
+# （DM の画像が出ないのが「一覧が空だから」ではないと分かるように、出るべきものと並べる）。
+MSG_IMG = "mutation($r:ID!,$m:[MediaUploadInput!]){sendMessage(roomID:$r,content:\"\",mediaInputs:$m){ID media{ID}}}"
+
+
+def send_image(room):
+    return ok(gql(MSG_IMG, {"r": room, "m": [upload_image(users["a"], "presignedMessageMediaUploadUrl")]},
+                  users["a"]))["sendMessage"]["media"][0]["ID"]
+
+
+course_old = send_image(course["roomID"])
+time.sleep(1.1)   # 作成時刻（秒）が同じだと並びを確かめられない
+dm_img = send_image(dm)
+time.sleep(1.1)
+course_new = send_image(course["roomID"])
+ilst = ok(gql("query($u:ID){adminListImages(uploaderID:$u,limit:100){total items{ID createdAt place{placement}}}}",
+              {"u": ids["a"]}, adm))["adminListImages"]
+iids = [i["ID"] for i in ilst["items"]]
+iplaces = [i["place"]["placement"] for i in ilst["items"]]
+check(C, "授業チャットの画像は出る", course_old in iids and course_new in iids, ",".join(iplaces))
+check(C, "DM の画像は出ない（DM の後に送った画像は出ている）", dm_img not in iids, f"一覧 {len(iids)} 件")
+check(C, "件数にも DM の画像を含まない", ilst["total"] == len(iids), f"total {ilst['total']}")
+itimes = [i["createdAt"] for i in ilst["items"]]
+check(C, "画像も新しい順に並ぶ", itimes == sorted(itimes, reverse=True)
+      and iids.index(course_new) < iids.index(course_old))
 
 # --- 管理者用の操作は一般ユーザーには使えない ----------------------------------------
 D = "権限"
