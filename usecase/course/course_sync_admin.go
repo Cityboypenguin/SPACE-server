@@ -86,7 +86,7 @@ func (uc *CourseSyncAdminInteractor) ResolveReview(ctx context.Context, id int64
 		return nil, apperr.InvalidInput("コマの対応が決まらない確認は「作り直す」か「据え置く」のどちらかを選んでください")
 	}
 
-	ok, err := uc.syncRepo.ResolveReview(ctx, id, decision, claims.ID, uc.now())
+	ok, err := uc.syncRepo.ResolveReview(ctx, id, decision, claims.ActorID(), uc.now())
 	if err != nil {
 		return nil, err
 	}

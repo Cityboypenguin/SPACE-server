@@ -39,6 +39,11 @@ type AddendumReader interface {
 	ListAnswerAddenda(ctx context.Context, answerIDs []int64) (map[int64][]*model.Addendum, error)
 }
 
+// VideoSnapshotter はメッセージの動画を通報の写しの形で返す（実体は usecase/video.Service）。
+type VideoSnapshotter interface {
+	SnapshotVideo(ctx context.Context, messageID int64) (*model.ReportedContentVideo, error)
+}
+
 // CreateContentReportDeps は通報時点の内容を写すのに要るものだけ。
 type CreateContentReportDeps struct {
 	Reports *CreateReportUsecase
@@ -51,6 +56,8 @@ type CreateContentReportDeps struct {
 	Addenda   AddendumReader
 	Media     repository.MediaReader
 	Users     userusecase.GetUserByIDUseCase
+	// Videos は nil なら動画を写さない（動画が無い構成）。
+	Videos VideoSnapshotter
 }
 
 // CreateContentReportUsecase はメッセージ・質問・回答・投票・スレッドの通報を受け付け、
@@ -64,7 +71,9 @@ func NewCreateContentReportUsecase(deps CreateContentReportDeps) *CreateContentR
 }
 
 type CreateContentReportInput struct {
-	ReporterID   int64
+	ReporterID int64
+	// ReporterKind は ReporterID がどの表の ID か。空なら利用者。
+	ReporterKind model.ReporterKind
 	TargetType   model.ReportTargetType
 	TargetID     int64
 	Reason       string
@@ -105,7 +114,8 @@ func (u *CreateContentReportUsecase) Execute(ctx context.Context, input CreateCo
 		}
 	}
 
-	if target.authorID != 0 && target.authorID == input.ReporterID {
+	// 管理者の ID は利用者の ID と番号が重なるので、管理者の通報では比べない。
+	if !isAdministrator(input.ReporterKind) && target.authorID != 0 && target.authorID == input.ReporterID {
 		return nil, apperr.New(apperr.CodeInvalidInput, "自分の投稿を通報することはできません")
 	}
 
@@ -116,12 +126,17 @@ func (u *CreateContentReportUsecase) Execute(ctx context.Context, input CreateCo
 
 	return u.deps.Reports.Execute(ctx, CreateReportInput{
 		ReporterID:      input.ReporterID,
+		ReporterKind:    input.ReporterKind,
 		TargetType:      input.TargetType,
 		TargetID:        strconv.FormatInt(input.TargetID, 10),
 		Reason:          input.Reason,
 		CustomReason:    input.CustomReason,
 		ReportedContent: snapshot,
 	})
+}
+
+func isAdministrator(kind model.ReporterKind) bool {
+	return kind == model.ReporterAdministrator
 }
 
 // loadTarget は対象を引く。無ければ nil を返す。
@@ -139,7 +154,7 @@ func (u *CreateContentReportUsecase) loadTarget(ctx context.Context, input Creat
 			stampID:    msg.StampID,
 			createdAt:  msg.CreatedAt,
 			updatedAt:  msg.UpdatedAt,
-			loadExtras: u.attachMedia(input.TargetID, u.deps.Media.ListByMessageIDs),
+			loadExtras: u.attachMediaAndVideo(input.TargetID),
 		}, nil
 	case model.TargetQuestion:
 		question, err := u.deps.Questions.GetQuestionByID(ctx, input.TargetID)
@@ -185,7 +200,13 @@ func (u *CreateContentReportUsecase) loadTarget(ctx context.Context, input Creat
 			createdAt: poll.CreatedAt,
 			updatedAt: poll.UpdatedAt,
 			loadExtras: func(ctx context.Context, snapshot *model.ReportedContent) error {
-				options, err := u.deps.Polls.ListOptionsWithResults(ctx, input.TargetID, input.ReporterID)
+				// 写すのは選択肢の名前だけ。「自分が投票したか」は使わないので、
+				// 管理者の ID を利用者の ID として渡さないよう 0 にする。
+				var viewer int64
+				if !isAdministrator(input.ReporterKind) {
+					viewer = input.ReporterID
+				}
+				options, err := u.deps.Polls.ListOptionsWithResults(ctx, input.TargetID, viewer)
 				if err != nil {
 					return err
 				}
@@ -241,6 +262,25 @@ func (u *CreateContentReportUsecase) attachMedia(
 				CreatedAt:   m.CreatedAt,
 			})
 		}
+		return nil
+	}
+}
+
+// attachMediaAndVideo はメッセージの添付と動画を写す。
+func (u *CreateContentReportUsecase) attachMediaAndVideo(id int64) func(context.Context, *model.ReportedContent) error {
+	attachMedia := u.attachMedia(id, u.deps.Media.ListByMessageIDs)
+	return func(ctx context.Context, snapshot *model.ReportedContent) error {
+		if err := attachMedia(ctx, snapshot); err != nil {
+			return err
+		}
+		if u.deps.Videos == nil {
+			return nil
+		}
+		video, err := u.deps.Videos.SnapshotVideo(ctx, id)
+		if err != nil {
+			return err
+		}
+		snapshot.Video = video
 		return nil
 	}
 }

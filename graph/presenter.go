@@ -386,13 +386,14 @@ func toGraphMessage(msg *model.Message) *gqlmodel.Message {
 		return nil
 	}
 	gql := &gqlmodel.Message{
-		ID:        encodeGraphID("message", msg.ID),
-		RoomID:    encodeGraphID("room", msg.RoomID),
-		UserID:    encodeGraphID("user", msg.UserID),
-		Content:   msg.Content,
-		StampID:   msg.StampID,
-		CreatedAt: msg.CreatedAt.Format(timeFormat),
-		UpdatedAt: msg.UpdatedAt.Format(timeFormat),
+		ID:                 encodeGraphID("message", msg.ID),
+		RoomID:             encodeGraphID("room", msg.RoomID),
+		UserID:             encodeGraphID("user", msg.UserID),
+		Content:            msg.Content,
+		StampID:            msg.StampID,
+		IsCommunityWelcome: msg.AuthorRole == model.AuthorRoleCommunityWelcome,
+		CreatedAt:          msg.CreatedAt.Format(timeFormat),
+		UpdatedAt:          msg.UpdatedAt.Format(timeFormat),
 	}
 	if msg.ThreadRoomID != nil {
 		gql.Thread = &gqlmodel.ChatThread{RoomID: encodeGraphID("room", *msg.ThreadRoomID)}
@@ -653,6 +654,9 @@ func toGraphAnalyticsSummary(s *model.AnalyticsSummary) *gqlmodel.AnalyticsSumma
 		TotalLikes:                  int32(s.TotalLikes),
 		TotalCommunities:            int32(s.TotalCommunities),
 		TotalMessages:               int32(s.TotalMessages),
+		DmMessages:                  int32(s.DMMessages),
+		CommunityMessages:           int32(s.CommunityMessages),
+		CourseMessages:              int32(s.CourseMessages),
 		TotalReports:                int32(s.TotalReports),
 		TotalBlocks:                 int32(s.TotalBlocks),
 		TotalInquiries:              int32(s.TotalInquiries),
@@ -664,6 +668,9 @@ func toGraphAnalyticsSummary(s *model.AnalyticsSummary) *gqlmodel.AnalyticsSumma
 		PostsToday:                  int32(s.PostsToday),
 		CommentsToday:               int32(s.CommentsToday),
 		MessagesToday:               int32(s.MessagesToday),
+		DmMessagesToday:             int32(s.DMMessagesToday),
+		CommunityMessagesToday:      int32(s.CommunityMessagesToday),
+		CourseMessagesToday:         int32(s.CourseMessagesToday),
 		AvgLikesPerPost:             s.AvgLikesPerPost,
 		AvgCommentsPerPost:          s.AvgCommentsPerPost,
 		PostsTextOnly:               int32(s.PostsTextOnly),

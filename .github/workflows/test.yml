@@ -31,6 +31,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      # 動画の作り直し（infra/ffmpeg）のテストは ffmpeg が無いと飛ばされる。
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Vet
         run: go vet ./...
       # SPACE_TEST_MYSQL_DSN が無いとマイグレーションと SQL のテストは飛ばされる。

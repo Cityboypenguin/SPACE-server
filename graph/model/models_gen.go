@@ -20,6 +20,36 @@ type Addendum struct {
 	CreatedAt string `json:"createdAt"`
 }
 
+type AdminCatalogImage struct {
+	ID                string           `json:"ID"`
+	URL               string           `json:"url"`
+	Width             *int32           `json:"width,omitempty"`
+	Height            *int32           `json:"height,omitempty"`
+	Place             *AdminMediaPlace `json:"place"`
+	UploaderID        string           `json:"uploaderID"`
+	UploaderName      string           `json:"uploaderName"`
+	UploaderAccountID string           `json:"uploaderAccountID"`
+	CreatedAt         string           `json:"createdAt"`
+}
+
+type AdminCatalogImagePage struct {
+	Items []*AdminCatalogImage `json:"items"`
+	Total int32                `json:"total"`
+}
+
+type AdminCatalogVideo struct {
+	Video             *Video           `json:"video"`
+	Place             *AdminMediaPlace `json:"place"`
+	UploaderID        string           `json:"uploaderID"`
+	UploaderName      string           `json:"uploaderName"`
+	UploaderAccountID string           `json:"uploaderAccountID"`
+}
+
+type AdminCatalogVideoPage struct {
+	Items []*AdminCatalogVideo `json:"items"`
+	Total int32                `json:"total"`
+}
+
 type AdminCommunity struct {
 	Community *Community `json:"community"`
 	Owner     *User      `json:"owner,omitempty"`
@@ -59,6 +89,18 @@ type AdminCreateCourseInput struct {
 	Semester    string `json:"semester"`
 }
 
+type AdminMediaPlace struct {
+	Placement        MediaPlacement   `json:"placement"`
+	Name             *string          `json:"name,omitempty"`
+	PostID           *string          `json:"postID,omitempty"`
+	CourseID         *string          `json:"courseID,omitempty"`
+	CommunityID      *string          `json:"communityID,omitempty"`
+	TargetDeleted    bool             `json:"targetDeleted"`
+	ReportTargetType ReportTargetType `json:"reportTargetType"`
+	ReportTargetID   string           `json:"reportTargetID"`
+	ReportCount      int32            `json:"reportCount"`
+}
+
 type AdminRemovedCourseChatImage struct {
 	ID                string                `json:"ID"`
 	Source            CourseChatImageSource `json:"source"`
@@ -77,6 +119,24 @@ type AdminRemovedCourseChatImage struct {
 type AdminRemovedCourseChatImagePage struct {
 	Items []*AdminRemovedCourseChatImage `json:"items"`
 	Total int32                          `json:"total"`
+}
+
+type AdminRemovedImage struct {
+	ID                string           `json:"ID"`
+	URL               string           `json:"url"`
+	Place             *AdminMediaPlace `json:"place"`
+	UploaderID        string           `json:"uploaderID"`
+	UploaderName      string           `json:"uploaderName"`
+	UploaderAccountID string           `json:"uploaderAccountID"`
+	CreatedAt         string           `json:"createdAt"`
+	RemovedAt         string           `json:"removedAt"`
+	Reported          bool             `json:"reported"`
+	ExpiresAt         *string          `json:"expiresAt,omitempty"`
+}
+
+type AdminRemovedImagePage struct {
+	Items []*AdminRemovedImage `json:"items"`
+	Total int32                `json:"total"`
 }
 
 type Administrator struct {
@@ -110,6 +170,9 @@ type AnalyticsSummary struct {
 	TotalLikes                  int32           `json:"totalLikes"`
 	TotalCommunities            int32           `json:"totalCommunities"`
 	TotalMessages               int32           `json:"totalMessages"`
+	DmMessages                  int32           `json:"dmMessages"`
+	CommunityMessages           int32           `json:"communityMessages"`
+	CourseMessages              int32           `json:"courseMessages"`
 	TotalReports                int32           `json:"totalReports"`
 	TotalBlocks                 int32           `json:"totalBlocks"`
 	TotalInquiries              int32           `json:"totalInquiries"`
@@ -121,6 +184,9 @@ type AnalyticsSummary struct {
 	PostsToday                  int32           `json:"postsToday"`
 	CommentsToday               int32           `json:"commentsToday"`
 	MessagesToday               int32           `json:"messagesToday"`
+	DmMessagesToday             int32           `json:"dmMessagesToday"`
+	CommunityMessagesToday      int32           `json:"communityMessagesToday"`
+	CourseMessagesToday         int32           `json:"courseMessagesToday"`
 	AvgLikesPerPost             float64         `json:"avgLikesPerPost"`
 	AvgCommentsPerPost          float64         `json:"avgCommentsPerPost"`
 	PostsTextOnly               int32           `json:"postsTextOnly"`
@@ -251,6 +317,70 @@ type Community struct {
 	LastMessage *string `json:"lastMessage,omitempty"`
 	CreatedAt   string  `json:"createdAt"`
 	UpdatedAt   string  `json:"updatedAt"`
+}
+
+type CommunityGreeting struct {
+	WelcomeMessageID string       `json:"welcomeMessageID"`
+	JoinedUserName   string       `json:"joinedUserName"`
+	Stamps           []*ChatStamp `json:"stamps"`
+}
+
+type CommunityInvitation struct {
+	ID                   string  `json:"id"`
+	RoomID               string  `json:"roomID"`
+	CommunityName        string  `json:"communityName"`
+	CommunityDescription string  `json:"communityDescription"`
+	CommunityAvatarURL   string  `json:"communityAvatarURL"`
+	MemberCount          int32   `json:"memberCount"`
+	SenderName           *string `json:"senderName,omitempty"`
+	RecipientName        *string `json:"recipientName,omitempty"`
+	RecipientAccountID   *string `json:"recipientAccountID,omitempty"`
+	IsLink               bool    `json:"isLink"`
+	IsMember             bool    `json:"isMember"`
+	// pending / accepted / declined / revoked / expired
+	Status      string  `json:"status"`
+	Message     *string `json:"message,omitempty"`
+	UseCount    int32   `json:"useCount"`
+	CreatedAt   string  `json:"createdAt"`
+	ExpiresAt   string  `json:"expiresAt"`
+	RespondedAt *string `json:"respondedAt,omitempty"`
+}
+
+type CommunityInvitationPage struct {
+	Items []*CommunityInvitation `json:"items"`
+	Total int32                  `json:"total"`
+}
+
+type CommunityInvitationReference struct {
+	ID    *string `json:"id,omitempty"`
+	Token *string `json:"token,omitempty"`
+}
+
+type CommunityInviteCandidate struct {
+	User *User `json:"user"`
+	// available / member / invited（招待中）/ unavailable（ブロック・辞退直後など）
+	Status string `json:"status"`
+}
+
+type CommunityInviteCandidatePage struct {
+	Items []*CommunityInviteCandidate `json:"items"`
+	Total int32                       `json:"total"`
+}
+
+type CommunityInviteLink struct {
+	Invitation *CommunityInvitation `json:"invitation"`
+	Token      string               `json:"token"`
+}
+
+type CommunityInviteResult struct {
+	UserID     string               `json:"userID"`
+	Invitation *CommunityInvitation `json:"invitation,omitempty"`
+	Error      *string              `json:"error,omitempty"`
+}
+
+type CommunityJoinStampSettings struct {
+	WelcomeIDs  []string `json:"welcomeIDs"`
+	GreetingIDs []string `json:"greetingIDs"`
 }
 
 type CommunityMember struct {
@@ -429,6 +559,7 @@ type CreatePostInput struct {
 	Content     string              `json:"content"`
 	ParentID    *string             `json:"parent_id,omitempty"`
 	MediaInputs []*MediaUploadInput `json:"mediaInputs,omitempty"`
+	VideoInput  *VideoUploadInput   `json:"videoInput,omitempty"`
 }
 
 type CreateReportInput struct {
@@ -533,22 +664,24 @@ type Mention struct {
 }
 
 type Message struct {
-	Thread    *ChatThread        `json:"thread,omitempty"`
-	ID        string             `json:"ID"`
-	RoomID    string             `json:"roomID"`
-	Room      *Room              `json:"room"`
-	UserID    string             `json:"userID"`
-	User      *User              `json:"user"`
-	Content   string             `json:"content"`
-	StampID   *string            `json:"stampID,omitempty"`
-	Media     []*Media           `json:"media"`
-	CreatedAt string             `json:"createdAt"`
-	UpdatedAt string             `json:"updatedAt"`
-	IsMine    bool               `json:"isMine"`
-	ReplyToID *string            `json:"replyToID,omitempty"`
-	ReplyTo   *Message           `json:"replyTo,omitempty"`
-	Mentions  []*Mention         `json:"mentions"`
-	Reactions []*MessageReaction `json:"reactions"`
+	IsCommunityWelcome bool               `json:"isCommunityWelcome"`
+	Thread             *ChatThread        `json:"thread,omitempty"`
+	ID                 string             `json:"ID"`
+	RoomID             string             `json:"roomID"`
+	Room               *Room              `json:"room"`
+	UserID             string             `json:"userID"`
+	User               *User              `json:"user"`
+	Content            string             `json:"content"`
+	StampID            *string            `json:"stampID,omitempty"`
+	Media              []*Media           `json:"media"`
+	Video              *Video             `json:"video,omitempty"`
+	CreatedAt          string             `json:"createdAt"`
+	UpdatedAt          string             `json:"updatedAt"`
+	IsMine             bool               `json:"isMine"`
+	ReplyToID          *string            `json:"replyToID,omitempty"`
+	ReplyTo            *Message           `json:"replyTo,omitempty"`
+	Mentions           []*Mention         `json:"mentions"`
+	Reactions          []*MessageReaction `json:"reactions"`
 }
 
 type MessagePage struct {
@@ -685,6 +818,7 @@ type Post struct {
 	Parent          *Post       `json:"parent,omitempty"`
 	Replies         []*Post     `json:"replies"`
 	Media           []*Media    `json:"media"`
+	Video           *Video      `json:"video,omitempty"`
 	Mentions        []*Mention  `json:"mentions"`
 }
 
@@ -754,27 +888,30 @@ type ReportPage struct {
 }
 
 type ReportSearchFilter struct {
-	Status     *ReportStatus     `json:"status,omitempty"`
-	TargetType *ReportTargetType `json:"targetType,omitempty"`
-	ReporterID *string           `json:"reporterID,omitempty"`
+	Status       *ReportStatus     `json:"status,omitempty"`
+	TargetType   *ReportTargetType `json:"targetType,omitempty"`
+	ReporterID   *string           `json:"reporterID,omitempty"`
+	ReporterKind *ReporterKind     `json:"reporterKind,omitempty"`
+	Contains     *ReportContains   `json:"contains,omitempty"`
 }
 
 type ReportedContent struct {
-	RoomID          string   `json:"roomID"`
-	RoomType        string   `json:"roomType"`
-	RoomName        string   `json:"roomName"`
-	ThreadTitle     *string  `json:"threadTitle,omitempty"`
-	AuthorID        *string  `json:"authorID,omitempty"`
-	AuthorName      string   `json:"authorName"`
-	AuthorAccountID *string  `json:"authorAccountID,omitempty"`
-	Content         string   `json:"content"`
-	Media           []*Media `json:"media"`
-	StampID         *string  `json:"stampID,omitempty"`
-	Addenda         []string `json:"addenda"`
-	ParentBody      *string  `json:"parentBody,omitempty"`
-	PollOptions     []string `json:"pollOptions"`
-	CreatedAt       string   `json:"createdAt"`
-	UpdatedAt       string   `json:"updatedAt"`
+	RoomID          string         `json:"roomID"`
+	RoomType        string         `json:"roomType"`
+	RoomName        string         `json:"roomName"`
+	ThreadTitle     *string        `json:"threadTitle,omitempty"`
+	AuthorID        *string        `json:"authorID,omitempty"`
+	AuthorName      string         `json:"authorName"`
+	AuthorAccountID *string        `json:"authorAccountID,omitempty"`
+	Content         string         `json:"content"`
+	Media           []*Media       `json:"media"`
+	StampID         *string        `json:"stampID,omitempty"`
+	Addenda         []string       `json:"addenda"`
+	ParentBody      *string        `json:"parentBody,omitempty"`
+	PollOptions     []string       `json:"pollOptions"`
+	CreatedAt       string         `json:"createdAt"`
+	UpdatedAt       string         `json:"updatedAt"`
+	Video           *ReportedVideo `json:"video,omitempty"`
 }
 
 type Room struct {
@@ -835,13 +972,16 @@ type TimeSeriesData struct {
 }
 
 type TimeSeriesPoint struct {
-	Label       string `json:"label"`
-	Posts       int32  `json:"posts"`
-	Comments    int32  `json:"comments"`
-	Messages    int32  `json:"messages"`
-	NewUsers    int32  `json:"newUsers"`
-	Likes       int32  `json:"likes"`
-	ActiveUsers int32  `json:"activeUsers"`
+	Label             string `json:"label"`
+	Posts             int32  `json:"posts"`
+	Comments          int32  `json:"comments"`
+	Messages          int32  `json:"messages"`
+	DmMessages        int32  `json:"dmMessages"`
+	CommunityMessages int32  `json:"communityMessages"`
+	CourseMessages    int32  `json:"courseMessages"`
+	NewUsers          int32  `json:"newUsers"`
+	Likes             int32  `json:"likes"`
+	ActiveUsers       int32  `json:"activeUsers"`
 }
 
 type TimetableEntry struct {
@@ -879,6 +1019,7 @@ type UpdatePostInput struct {
 	Content         string              `json:"content"`
 	NewMediaInputs  []*MediaUploadInput `json:"newMediaInputs,omitempty"`
 	DeletedMediaIDs []string            `json:"deletedMediaIDs,omitempty"`
+	RemoveVideo     *bool               `json:"removeVideo,omitempty"`
 }
 
 type UpdateProfileInput struct {
@@ -943,22 +1084,104 @@ type UserPage struct {
 }
 
 type UserReport struct {
-	ID              string           `json:"ID"`
-	Reporter        *User            `json:"reporter"`
-	TargetType      ReportTargetType `json:"targetType"`
-	TargetID        string           `json:"targetID"`
-	Reason          string           `json:"reason"`
-	CustomReason    *string          `json:"customReason,omitempty"`
-	Status          ReportStatus     `json:"status"`
-	CreatedAt       string           `json:"createdAt"`
-	UpdatedAt       string           `json:"updatedAt"`
-	Content         *string          `json:"content,omitempty"`
-	ReportedContent *ReportedContent `json:"reportedContent,omitempty"`
+	ID                    string           `json:"ID"`
+	ReporterKind          ReporterKind     `json:"reporterKind"`
+	Reporter              *User            `json:"reporter,omitempty"`
+	ReporterAdministrator *Administrator   `json:"reporterAdministrator,omitempty"`
+	TargetType            ReportTargetType `json:"targetType"`
+	TargetID              string           `json:"targetID"`
+	Reason                string           `json:"reason"`
+	CustomReason          *string          `json:"customReason,omitempty"`
+	Status                ReportStatus     `json:"status"`
+	CreatedAt             string           `json:"createdAt"`
+	UpdatedAt             string           `json:"updatedAt"`
+	Content               *string          `json:"content,omitempty"`
+	ReportedContent       *ReportedContent `json:"reportedContent,omitempty"`
 }
 
 type UserTimetableProfile struct {
 	Visible bool              `json:"visible"`
 	Entries []*TimetableEntry `json:"entries"`
+}
+
+type Video struct {
+	ID              string      `json:"ID"`
+	Status          VideoStatus `json:"status"`
+	ThumbnailURL    *string     `json:"thumbnailUrl,omitempty"`
+	DurationMs      int32       `json:"durationMs"`
+	Width           int32       `json:"width"`
+	Height          int32       `json:"height"`
+	SizeBytes       float64     `json:"sizeBytes"`
+	HasAudio        bool        `json:"hasAudio"`
+	ExpiresAt       string      `json:"expiresAt"`
+	RetentionDays   int32       `json:"retentionDays"`
+	CreatedAt       string      `json:"createdAt"`
+	RestorableUntil *string     `json:"restorableUntil,omitempty"`
+}
+
+type VideoDailyStat struct {
+	Day              string  `json:"day"`
+	Uploads          float64 `json:"uploads"`
+	UploadBytes      float64 `json:"uploadBytes"`
+	UploadFailures   float64 `json:"uploadFailures"`
+	PlaybackRequests float64 `json:"playbackRequests"`
+	PlaybackBytes    float64 `json:"playbackBytes"`
+	Purged           float64 `json:"purged"`
+	PurgeFailures    float64 `json:"purgeFailures"`
+}
+
+type VideoLimitsInput struct {
+	PurgeGraceDays          int32   `json:"purgeGraceDays"`
+	PurgeBatchSize          int32   `json:"purgeBatchSize"`
+	DailyUploadLimitPerUser float64 `json:"dailyUploadLimitPerUser"`
+	DailyBytesLimitPerUser  float64 `json:"dailyBytesLimitPerUser"`
+	TotalBytesLimit         float64 `json:"totalBytesLimit"`
+}
+
+type VideoPlayback struct {
+	URL       string `json:"url"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+type VideoRetentionPreview struct {
+	CurrentDays        int32       `json:"currentDays"`
+	NewDays            int32       `json:"newDays"`
+	MaxDays            int32       `json:"maxDays"`
+	NewlyExpired       *VideoUsage `json:"newlyExpired"`
+	ExpiringWithinWeek *VideoUsage `json:"expiringWithinWeek"`
+}
+
+type VideoSettings struct {
+	RetentionDays           int32   `json:"retentionDays"`
+	PurgeGraceDays          int32   `json:"purgeGraceDays"`
+	PurgeBatchSize          int32   `json:"purgeBatchSize"`
+	DailyUploadLimitPerUser float64 `json:"dailyUploadLimitPerUser"`
+	DailyBytesLimitPerUser  float64 `json:"dailyBytesLimitPerUser"`
+	TotalBytesLimit         float64 `json:"totalBytesLimit"`
+	MaxRetentionDays        int32   `json:"maxRetentionDays"`
+	LifecycleBackstopDays   int32   `json:"lifecycleBackstopDays"`
+	MaxFileBytes            float64 `json:"maxFileBytes"`
+	MaxDurationSeconds      int32   `json:"maxDurationSeconds"`
+	Suspended               bool    `json:"suspended"`
+}
+
+type VideoStorageStats struct {
+	Settings     *VideoSettings    `json:"settings"`
+	Stored       *VideoUsage       `json:"stored"`
+	PurgeFailing float64           `json:"purgeFailing"`
+	Today        *VideoDailyStat   `json:"today"`
+	ThisMonth    *VideoDailyStat   `json:"thisMonth"`
+	Daily        []*VideoDailyStat `json:"daily"`
+}
+
+type VideoUploadInput struct {
+	ObjectKey          string `json:"objectKey"`
+	ThumbnailObjectKey string `json:"thumbnailObjectKey"`
+}
+
+type VideoUsage struct {
+	Count float64 `json:"count"`
+	Bytes float64 `json:"bytes"`
 }
 
 type AdminCommunitySortField string
@@ -1606,6 +1829,71 @@ func (e InquiryStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+type MediaPlacement string
+
+const (
+	MediaPlacementPost          MediaPlacement = "POST"
+	MediaPlacementCommunityChat MediaPlacement = "COMMUNITY_CHAT"
+	MediaPlacementCourseChat    MediaPlacement = "COURSE_CHAT"
+	MediaPlacementQuestion      MediaPlacement = "QUESTION"
+	MediaPlacementAnswer        MediaPlacement = "ANSWER"
+	MediaPlacementProfileAvatar MediaPlacement = "PROFILE_AVATAR"
+	MediaPlacementCommunityIcon MediaPlacement = "COMMUNITY_ICON"
+)
+
+var AllMediaPlacement = []MediaPlacement{
+	MediaPlacementPost,
+	MediaPlacementCommunityChat,
+	MediaPlacementCourseChat,
+	MediaPlacementQuestion,
+	MediaPlacementAnswer,
+	MediaPlacementProfileAvatar,
+	MediaPlacementCommunityIcon,
+}
+
+func (e MediaPlacement) IsValid() bool {
+	switch e {
+	case MediaPlacementPost, MediaPlacementCommunityChat, MediaPlacementCourseChat, MediaPlacementQuestion, MediaPlacementAnswer, MediaPlacementProfileAvatar, MediaPlacementCommunityIcon:
+		return true
+	}
+	return false
+}
+
+func (e MediaPlacement) String() string {
+	return string(e)
+}
+
+func (e *MediaPlacement) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MediaPlacement(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MediaPlacement", str)
+	}
+	return nil
+}
+
+func (e MediaPlacement) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MediaPlacement) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MediaPlacement) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 type NGWordMatchType string
 
 const (
@@ -1656,6 +1944,61 @@ func (e *NGWordMatchType) UnmarshalJSON(b []byte) error {
 }
 
 func (e NGWordMatchType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ReportContains string
+
+const (
+	ReportContainsImage ReportContains = "IMAGE"
+	ReportContainsVideo ReportContains = "VIDEO"
+)
+
+var AllReportContains = []ReportContains{
+	ReportContainsImage,
+	ReportContainsVideo,
+}
+
+func (e ReportContains) IsValid() bool {
+	switch e {
+	case ReportContainsImage, ReportContainsVideo:
+		return true
+	}
+	return false
+}
+
+func (e ReportContains) String() string {
+	return string(e)
+}
+
+func (e *ReportContains) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReportContains(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReportContains", str)
+	}
+	return nil
+}
+
+func (e ReportContains) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReportContains) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReportContains) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -1782,6 +2125,61 @@ func (e *ReportTargetType) UnmarshalJSON(b []byte) error {
 }
 
 func (e ReportTargetType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ReporterKind string
+
+const (
+	ReporterKindUser          ReporterKind = "USER"
+	ReporterKindAdministrator ReporterKind = "ADMINISTRATOR"
+)
+
+var AllReporterKind = []ReporterKind{
+	ReporterKindUser,
+	ReporterKindAdministrator,
+}
+
+func (e ReporterKind) IsValid() bool {
+	switch e {
+	case ReporterKindUser, ReporterKindAdministrator:
+		return true
+	}
+	return false
+}
+
+func (e ReporterKind) String() string {
+	return string(e)
+}
+
+func (e *ReporterKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReporterKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReporterKind", str)
+	}
+	return nil
+}
+
+func (e ReporterKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReporterKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReporterKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -2070,6 +2468,67 @@ func (e *TimetableEntryColor) UnmarshalJSON(b []byte) error {
 }
 
 func (e TimetableEntryColor) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type VideoStatus string
+
+const (
+	VideoStatusAvailable  VideoStatus = "AVAILABLE"
+	VideoStatusExpired    VideoStatus = "EXPIRED"
+	VideoStatusRemoved    VideoStatus = "REMOVED"
+	VideoStatusProcessing VideoStatus = "PROCESSING"
+	VideoStatusFailed     VideoStatus = "FAILED"
+)
+
+var AllVideoStatus = []VideoStatus{
+	VideoStatusAvailable,
+	VideoStatusExpired,
+	VideoStatusRemoved,
+	VideoStatusProcessing,
+	VideoStatusFailed,
+}
+
+func (e VideoStatus) IsValid() bool {
+	switch e {
+	case VideoStatusAvailable, VideoStatusExpired, VideoStatusRemoved, VideoStatusProcessing, VideoStatusFailed:
+		return true
+	}
+	return false
+}
+
+func (e VideoStatus) String() string {
+	return string(e)
+}
+
+func (e *VideoStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = VideoStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid VideoStatus", str)
+	}
+	return nil
+}
+
+func (e VideoStatus) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *VideoStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e VideoStatus) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

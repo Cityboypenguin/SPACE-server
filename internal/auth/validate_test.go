@@ -91,3 +91,44 @@ func TestTokensHaveUniqueJWTIDs(t *testing.T) {
 		seen[claims.RegisteredClaims.ID] = true
 	}
 }
+
+// 管理者のトークンは ctx に載ると ID が 0 になり、番号は AdministratorID へ移る。
+// administrators 表と users 表は番号が重なるので、ID のままだと同じ番号の利用者として
+// 扱われてしまう。
+func TestAdministratorClaimsDoNotCarryAUserID(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-signing-secret")
+	token, err := GenerateAccessToken(7, RoleAdministrator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admins := &testAdministrators{admin: &model.Administrator{ID: 7}}
+	claims, err := ValidateAndVerifyToken(context.Background(), token, &testRevokedTokens{}, &testUsers{}, admins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.ID != 0 || claims.AdministratorID != 7 || claims.ActorID() != 7 {
+		t.Fatalf("validated claims: ID %d, AdministratorID %d", claims.ID, claims.AdministratorID)
+	}
+
+	// WithClaims は何度通しても同じ形になり、ctx に直接載せた claims も同じ形になる。
+	for _, in := range []*Claims{claims, {ID: 7, Role: RoleAdministrator}} {
+		got, _ := ClaimsFromContext(WithClaims(context.Background(), in))
+		if got.ID != 0 || got.AdministratorID != 7 {
+			t.Fatalf("claims in ctx: ID %d, AdministratorID %d", got.ID, got.AdministratorID)
+		}
+	}
+	// 呼び出し側が持っている claims は書き換えない。
+	raw := &Claims{ID: 7, Role: RoleAdministrator}
+	WithClaims(context.Background(), raw)
+	if raw.ID != 7 {
+		t.Fatal("WithClaims modified the caller's claims")
+	}
+
+	// 利用者（管理権限つきの "admin" も）は users 表の ID のまま。
+	for _, role := range []string{"user", "admin"} {
+		got, _ := ClaimsFromContext(WithClaims(context.Background(), &Claims{ID: 7, Role: role}))
+		if got.ID != 7 || got.AdministratorID != 0 || got.ActorID() != 7 {
+			t.Fatalf("%s claims in ctx: ID %d, AdministratorID %d", role, got.ID, got.AdministratorID)
+		}
+	}
+}

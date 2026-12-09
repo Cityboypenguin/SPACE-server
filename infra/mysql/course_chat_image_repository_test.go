@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"testing"
@@ -22,6 +23,10 @@ func courseChatImageTestRepo(t *testing.T) (*MySQLCourseChatImageRepository, fun
 	for _, tbl := range []struct{ name, col string }{{"message_media", "message_id"}, {"question_media", "question_id"}, {"answer_media", "answer_id"}} {
 		mustExec(t, db, `CREATE TABLE `+tbl.name+` (id BIGINT NOT NULL AUTO_INCREMENT, `+tbl.col+` BIGINT NOT NULL, media_id BIGINT NOT NULL, position INT NOT NULL DEFAULT 0, PRIMARY KEY (id), FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE CASCADE)`)
 	}
+	mustExec(t, db, `CREATE TABLE posts (id BIGINT NOT NULL, deleted_at BIGINT NULL, PRIMARY KEY (id))`)
+	mustExec(t, db, `CREATE TABLE post_media (id BIGINT NOT NULL AUTO_INCREMENT, post_id BIGINT NOT NULL, media_id BIGINT NOT NULL, position INT NOT NULL DEFAULT 0, PRIMARY KEY (id), FOREIGN KEY (media_id) REFERENCES media(id) ON DELETE CASCADE)`)
+	mustExec(t, db, `CREATE TABLE profiles (user_id BIGINT NOT NULL, avatar_media_id BIGINT NULL, PRIMARY KEY (user_id), FOREIGN KEY (avatar_media_id) REFERENCES media(id) ON DELETE SET NULL)`)
+	mustExec(t, db, `CREATE TABLE communities (id BIGINT NOT NULL, room_id BIGINT NOT NULL, name VARCHAR(255) NOT NULL, avatar_media_id BIGINT NULL, PRIMARY KEY (id), FOREIGN KEY (avatar_media_id) REFERENCES media(id) ON DELETE SET NULL)`)
 	mustExec(t, db, `INSERT INTO user_accounts (user_id, account_id, name) VALUES (10, 'alice', 'Alice')`)
 	mustExec(t, db, `INSERT INTO rooms (id, type, name) VALUES (1, 'course', '授業A'), (2, 'course', '授業B'), (3, 'community', 'コミュニティ')`)
 	mustExec(t, db, `INSERT INTO rooms (id, type, name, parent_room_id) VALUES (4, 'course', 'スレッド', 1)`)
@@ -218,5 +223,145 @@ func TestCourseChatImageRepository_RemoveAndRestore(t *testing.T) {
 	}
 	if _, n, _ := repo.ListRemovedCourseChatImages(ctx, repository.CourseChatImageFilter{}, 10, 0); n != 0 {
 		t.Errorf("remaining = %d", n)
+	}
+}
+
+// 授業内チャットの外の画像（投稿・コミュニティのチャット・アイコン）も同じ記録で外して戻せること、
+// DM の画像は外せないこと、授業の画面の一覧には混ざらないこと。
+func TestCourseChatImageRepository_RemovableImagesOutsideCourses(t *testing.T) {
+	repo, cleanup := courseChatImageTestRepo(t)
+	defer cleanup()
+	ctx := context.Background()
+	db := repo.DB
+
+	mustExec(t, db, `INSERT INTO rooms (id, type, name, parent_room_id) VALUES (5, 'community', 'コミュのスレッド', 3), (6, 'dm', 'dm', NULL)`)
+	mustExec(t, db, `INSERT INTO communities (id, room_id, name) VALUES (30, 3, '写真部')`)
+	mustExec(t, db, `INSERT INTO courses (id, room_id, year, semester) VALUES (40, 1, 2026, '前期')`)
+	mustExec(t, db, `INSERT INTO posts (id) VALUES (7)`)
+	mustExec(t, db, `INSERT INTO profiles (user_id) VALUES (10)`)
+	mustExec(t, db, `INSERT INTO media (id, uploader_user_id, storage_key, content_type, created_at) VALUES
+		(11, 10, 'media/post.png', 'image/png', 1), (12, 10, 'message-media/community.png', 'image/png', 2),
+		(13, 10, 'message-media/dm.png', 'image/png', 3), (14, 10, 'avatars/now.png', 'image/png', 4),
+		(15, 10, 'community-icons/icon.png', 'image/png', 5), (16, 10, 'message-media/course.png', 'image/png', 6)`)
+	mustExec(t, db, `INSERT INTO post_media (post_id, media_id, position) VALUES (7, 11, 2)`)
+	thread := insertMessage(t, db, 5, 10, 1)
+	dm := insertMessage(t, db, 6, 10, 1)
+	course := insertMessage(t, db, 1, 10, 1)
+	mustExec(t, db, `INSERT INTO message_media (message_id, media_id) VALUES (?, 12), (?, 13), (?, 16)`, thread, dm, course)
+	mustExec(t, db, `UPDATE profiles SET avatar_media_id = 14 WHERE user_id = 10`)
+	mustExec(t, db, `UPDATE communities SET avatar_media_id = 15 WHERE id = 30`)
+
+	if img, err := repo.GetRemovableImage(ctx, 13); err != nil || img != nil {
+		t.Fatalf("a DM image must not be removable: %+v %v", img, err)
+	}
+	want := map[int64]struct {
+		source   model.CourseChatImageSource
+		target   int64
+		position int
+		room     int64
+		name     string
+	}{
+		11: {model.CourseChatImageSourcePost, 7, 2, 0, ""},
+		12: {model.CourseChatImageSourceCommunityMessage, thread, 0, 3, "写真部"},
+		14: {model.CourseChatImageSourceProfileAvatar, 10, 0, 0, ""},
+		15: {model.CourseChatImageSourceCommunityIcon, 30, 0, 0, "写真部"},
+		16: {model.CourseChatImageSourceMessage, course, 0, 1, "授業A"},
+	}
+	for id, w := range want {
+		img, err := repo.GetRemovableImage(ctx, id)
+		if err != nil || img == nil {
+			t.Fatalf("%d: %+v %v", id, img, err)
+		}
+		if img.Source != w.source || img.TargetID != w.target || img.Position != w.position || img.RoomID != w.room || img.CourseName != w.name {
+			t.Errorf("%d = %+v", id, img)
+		}
+		record := removedRecordOf(img)
+		record.RemovedAt = time.Unix(1000+id, 0)
+		if err := repo.RemoveCourseChatImage(ctx, record); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var avatar, icon sql.NullInt64
+	mustScan(t, db, `SELECT avatar_media_id FROM profiles WHERE user_id = 10`, &avatar)
+	mustScan(t, db, `SELECT avatar_media_id FROM communities WHERE id = 30`, &icon)
+	if avatar.Valid || icon.Valid {
+		t.Fatalf("removed icons must be unset: %v %v", avatar, icon)
+	}
+
+	// 授業の画面の一覧は授業内チャットの画像だけ。
+	if items, n, _ := repo.ListRemovedCourseChatImages(ctx, repository.CourseChatImageFilter{}, 10, 0); n != 1 || items[0].MediaID != 16 {
+		t.Errorf("course list = %+v", items)
+	}
+	all := []model.CourseChatImageSource{model.CourseChatImageSourcePost, model.CourseChatImageSourceCommunityMessage,
+		model.CourseChatImageSourceMessage, model.CourseChatImageSourceProfileAvatar, model.CourseChatImageSourceCommunityIcon}
+	items, n, err := repo.ListRemovedCourseChatImages(ctx, repository.CourseChatImageFilter{Sources: all}, 10, 0)
+	if err != nil || n != 5 || items[0].MediaID != 16 || items[4].MediaID != 11 {
+		t.Fatalf("all = %+v n=%d err=%v", items, n, err)
+	}
+	byID := map[int64]*model.RemovedCourseChatImage{}
+	for _, item := range items {
+		byID[item.MediaID] = item
+	}
+	if c := byID[12].CommunityID; c == nil || *c != 30 {
+		t.Errorf("a community thread's image must link to the community: %v", c)
+	}
+	if c := byID[16].CourseID; c == nil || *c != 40 {
+		t.Errorf("a course image must link to the course: %v", c)
+	}
+	if byID[11].CourseID != nil || byID[11].CommunityID != nil {
+		t.Errorf("a post has no room: %+v", byID[11])
+	}
+	other := int64(99)
+	if _, n, _ := repo.ListRemovedCourseChatImages(ctx, repository.CourseChatImageFilter{Sources: all, UploaderID: &other}, 10, 0); n != 0 {
+		t.Errorf("uploader filter = %d", n)
+	}
+
+	// 投稿の画像は元の位置へ戻る。削除済みの投稿には戻せない。
+	post, _ := repo.GetRemovedCourseChatImage(ctx, 11)
+	mustExec(t, db, `UPDATE posts SET deleted_at = 1 WHERE id = 7`)
+	if err := repo.CheckRestorable(ctx, post); !errors.Is(err, repository.ErrRestoreTargetGone) {
+		t.Errorf("deleted post: %v", err)
+	}
+	mustExec(t, db, `UPDATE posts SET deleted_at = NULL WHERE id = 7`)
+	if err := repo.CheckRestorable(ctx, post); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RestoreCourseChatImage(ctx, post); err != nil {
+		t.Fatal(err)
+	}
+	if back, _ := repo.GetRemovableImage(ctx, 11); back == nil || back.TargetID != 7 || back.Position != 2 {
+		t.Errorf("post image back = %+v", back)
+	}
+
+	// アイコンは、外したあとで別の画像に変えていれば戻さない。
+	mustExec(t, db, `INSERT INTO media (id, uploader_user_id, storage_key, content_type, created_at) VALUES (17, 10, 'avatars/new.png', 'image/png', 7)`)
+	mustExec(t, db, `UPDATE profiles SET avatar_media_id = 17 WHERE user_id = 10`)
+	profile, _ := repo.GetRemovedCourseChatImage(ctx, 14)
+	if err := repo.CheckRestorable(ctx, profile); !errors.Is(err, repository.ErrRestoreReplaced) {
+		t.Errorf("replaced avatar check: %v", err)
+	}
+	if err := repo.RestoreCourseChatImage(ctx, profile); !errors.Is(err, repository.ErrRestoreReplaced) {
+		t.Errorf("replaced avatar restore: %v", err)
+	}
+	if still, _ := repo.GetRemovedCourseChatImage(ctx, 14); still == nil {
+		t.Error("a failed restore must keep the removed record")
+	}
+	communityIcon, _ := repo.GetRemovedCourseChatImage(ctx, 15)
+	if err := repo.CheckRestorable(ctx, communityIcon); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RestoreCourseChatImage(ctx, communityIcon); err != nil {
+		t.Fatal(err)
+	}
+	mustScan(t, db, `SELECT avatar_media_id FROM communities WHERE id = 30`, &icon)
+	if !icon.Valid || icon.Int64 != 15 {
+		t.Errorf("community icon back = %v", icon)
+	}
+}
+
+func mustScan(t *testing.T, db *sql.DB, query string, dest ...any) {
+	t.Helper()
+	if err := db.QueryRow(query).Scan(dest...); err != nil {
+		t.Fatalf("%s: %v", query, err)
 	}
 }

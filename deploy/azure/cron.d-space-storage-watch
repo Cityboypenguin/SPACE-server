@@ -1,0 +1,8 @@
+# /etc/cron.d/space-storage-watch へ置く。
+# 1時間ごとにストレージの使い方を調べ、問題の組み合わせが変わった時だけメールが出る
+# （scripts/storage_watch.sh）。staging は Azure の規則で1日で消えるので、週1回では
+# 急な増え方を見逃す。数えるのは一覧の取得だけで、費用はごくわずか。
+# 毎時 17 分にしているのは、healthcheck（5分ごと）や DB バックアップと時刻をずらすため。
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 * * * * root flock -n /run/space-storage-watch.lock /usr/local/bin/space-storage-watch.sh >> /var/log/space-storage-watch.log 2>&1

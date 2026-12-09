@@ -383,3 +383,56 @@ func TestCreateContentReport_ThreadWithoutCreator(t *testing.T) {
 		t.Fatalf("author = %v %q, want none", s.AuthorID, s.AuthorName)
 	}
 }
+
+type fakeVideoSnapshotter struct {
+	gotID int64
+	video *model.ReportedContentVideo
+}
+
+func (f *fakeVideoSnapshotter) SnapshotVideo(_ context.Context, id int64) (*model.ReportedContentVideo, error) {
+	f.gotID = id
+	return f.video, nil
+}
+
+// メッセージの通報は、付いている動画のキーと実測値も写す。質問・回答には動画が付かないので引かない。
+func TestCreateContentReport_CopiesTheVideoOfAMessage(t *testing.T) {
+	f := newContentReportFixture(model.RoomTypeCommunity)
+	videos := &fakeVideoSnapshotter{video: &model.ReportedContentVideo{MediaID: 4, StorageKey: "videos/2/a.mp4", DurationMs: 3000}}
+	f.deps.Videos = videos
+	if _, err := f.execute(model.TargetMessage); err != nil {
+		t.Fatal(err)
+	}
+	got := f.repo.saved.ReportedContent.Video
+	if videos.gotID != 9 || got == nil || got.StorageKey != "videos/2/a.mp4" {
+		t.Errorf("video = %+v (looked up %d)", got, videos.gotID)
+	}
+
+	f = newContentReportFixture(model.RoomTypeCourse)
+	videos = &fakeVideoSnapshotter{video: &model.ReportedContentVideo{MediaID: 4}}
+	f.deps.Videos = videos
+	if _, err := f.execute(model.TargetQuestion); err != nil {
+		t.Fatal(err)
+	}
+	if videos.gotID != 0 || f.repo.saved.ReportedContent.Video != nil {
+		t.Errorf("question report looked up a video")
+	}
+}
+
+// 管理者 1 は、利用者 1 の書いたものを通報できる（番号が同じだけの別人）。
+func TestCreateContentReport_AdministratorWithTheAuthorsNumber(t *testing.T) {
+	f := newContentReportFixture(model.RoomTypeCourse)
+	f.deps.Messages = &fakeMessageReader{msg: &model.Message{ID: 9, RoomID: 5, UserID: 1}}
+	_, err := NewCreateContentReportUsecase(f.deps).Execute(context.Background(), CreateContentReportInput{
+		ReporterID:   1,
+		ReporterKind: model.ReporterAdministrator,
+		TargetType:   model.TargetMessage,
+		TargetID:     9,
+		Reason:       "SPAM",
+	})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if f.repo.saved == nil || f.repo.saved.ReporterKind != model.ReporterAdministrator {
+		t.Fatalf("saved = %+v, want an administrator's report", f.repo.saved)
+	}
+}

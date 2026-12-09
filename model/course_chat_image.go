@@ -9,7 +9,50 @@ const (
 	CourseChatImageSourceMessage  CourseChatImageSource = "message"
 	CourseChatImageSourceQuestion CourseChatImageSource = "question"
 	CourseChatImageSourceAnswer   CourseChatImageSource = "answer"
+
+	// 以下は授業内チャットの外の画像。管理画面の「画像・動画」から外したもの。
+	// 外した画像の記録（removed_course_chat_images）を授業内チャットの画像と共有する。
+	CourseChatImageSourcePost             CourseChatImageSource = "post"
+	CourseChatImageSourceCommunityMessage CourseChatImageSource = "community_message"
+	CourseChatImageSourceProfileAvatar    CourseChatImageSource = "profile_avatar"
+	CourseChatImageSourceCommunityIcon    CourseChatImageSource = "community_icon"
 )
+
+// CourseChatImageSources は授業内チャットの画像の添付先（授業の画面で扱うもの）。
+var CourseChatImageSources = []CourseChatImageSource{
+	CourseChatImageSourceMessage, CourseChatImageSourceQuestion, CourseChatImageSourceAnswer,
+}
+
+// IsMessage はメッセージの添付か（置き場と配信の仕方がメッセージと同じ）。
+func (s CourseChatImageSource) IsMessage() bool {
+	return s == CourseChatImageSourceMessage || s == CourseChatImageSourceCommunityMessage
+}
+
+// sourcePlacements は外した画像の添付先と、画像・動画の一覧の場所の対応。
+var sourcePlacements = map[CourseChatImageSource]MediaPlacement{
+	CourseChatImageSourceMessage:          MediaPlacementCourseChat,
+	CourseChatImageSourceQuestion:         MediaPlacementQuestion,
+	CourseChatImageSourceAnswer:           MediaPlacementAnswer,
+	CourseChatImageSourcePost:             MediaPlacementPost,
+	CourseChatImageSourceCommunityMessage: MediaPlacementCommunityChat,
+	CourseChatImageSourceProfileAvatar:    MediaPlacementProfileAvatar,
+	CourseChatImageSourceCommunityIcon:    MediaPlacementCommunityIcon,
+}
+
+// Placement は画像・動画の一覧での場所。
+func (s CourseChatImageSource) Placement() MediaPlacement {
+	return sourcePlacements[s]
+}
+
+// SourceForPlacement は場所に当たる添付先。
+func SourceForPlacement(p MediaPlacement) (CourseChatImageSource, bool) {
+	for s, placement := range sourcePlacements {
+		if placement == p {
+			return s, true
+		}
+	}
+	return "", false
+}
 
 // CourseChatImage は授業内チャットに上がった画像1枚（ADM-05。管理画面で一元管理する）。
 // メッセージ・質問・回答の添付は別々の保存先に入っているので、まとめて見るための形。
@@ -17,7 +60,10 @@ type CourseChatImage struct {
 	Media  Media
 	Source CourseChatImageSource
 	// TargetID はメッセージ・質問・回答のID（Source による）。
-	TargetID   int64
+	// 授業内チャットの外の画像では、投稿・利用者・コミュニティのID。
+	TargetID int64
+	// RoomID・CourseName はルームとその名前（コミュニティのチャットならコミュニティの名前）。
+	// ルームの無い場所（投稿・アイコン）では 0 と場所の名前。
 	RoomID     int64
 	CourseName string
 	Uploader   CourseChatImageUploader
@@ -45,8 +91,12 @@ type RemovedCourseChatImage struct {
 	CreatedAt   time.Time
 	RemovedAt   time.Time
 	RemovedBy   int64
-	// Reported は通報の写しがこの画像を指している。一覧を返すときに入れる。
+	// Reported は通報の写しがこの画像を指している（投稿・アイコンは対象に通報がある）。
+	// 一覧を返すときに入れる。
 	Reported bool
+	// CourseID・CommunityID は場所を開くための授業・コミュニティ。一覧を返すときに入れる。
+	CourseID    *int64
+	CommunityID *int64
 }
 
 type CourseChatImageUploader struct {

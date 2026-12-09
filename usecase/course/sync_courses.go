@@ -105,7 +105,7 @@ func (uc *SyncCoursesInteractor) Execute(ctx context.Context, input SyncCoursesI
 	plan := PlanCourseSync(input.Year, existing, input.Courses, reviews, input.Completeness,
 		AcademicTerm{Year: currentYear, Semester: currentSemester})
 
-	triggeredBy := claims.ID
+	triggeredBy := claims.ActorID()
 	run := &model.CourseSyncRun{
 		Year:                     input.Year,
 		DryRun:                   input.DryRun,

@@ -170,8 +170,56 @@ func toGraphReportNotificationRecipient(recipient *model.ReportNotificationRecip
 	}
 }
 
-// toGraphUserReport は通報を管理者向けの形にする。reporter が nil なら退会済みとして扱う。
-func (r *Resolver) toGraphUserReport(ctx context.Context, res *model.Report, reporter *model.User) *gqlmodel.UserReport {
+// reportReporters は通報者を引いたもの。利用者と管理者は ID の番号が重なるので、
+// 種類ごとに分けて持つ。
+type reportReporters struct {
+	users  map[int64]*model.User
+	admins map[int64]*model.Administrator
+}
+
+// loadReportReporters は通報者をまとめて引く（N+1 を避ける）。
+// 見つからない利用者・管理者（退会・削除済み）は map に入らない。
+func (r *Resolver) loadReportReporters(ctx context.Context, reports []*model.Report) (*reportReporters, error) {
+	out := &reportReporters{users: map[int64]*model.User{}, admins: map[int64]*model.Administrator{}}
+	var userIDs []int64
+	seenUsers := map[int64]bool{}
+	seenAdmins := map[int64]bool{}
+	for _, res := range reports {
+		if res.ReporterKind == model.ReporterAdministrator {
+			if seenAdmins[res.ReporterID] {
+				continue
+			}
+			seenAdmins[res.ReporterID] = true
+			// 管理者は数人なので、まとめて引く口は作らずに1人ずつ引く。
+			admin, err := r.GetAdministratorByIDUseCase.Execute(ctx, res.ReporterID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to fetch reporting administrator: %w", err)
+			}
+			if admin != nil {
+				out.admins[admin.ID] = admin
+			}
+			continue
+		}
+		if !seenUsers[res.ReporterID] {
+			seenUsers[res.ReporterID] = true
+			userIDs = append(userIDs, res.ReporterID)
+		}
+	}
+	if len(userIDs) > 0 {
+		users, err := r.GetUsersByIDsUseCase.Execute(ctx, userIDs)
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch reporters: %w", err)
+		}
+		for _, u := range users {
+			out.users[u.ID] = u
+		}
+	}
+	return out, nil
+}
+
+// toGraphUserReport は通報を管理者向けの形にする。
+// 通報した利用者が見つからなければ退会済みとして、管理者が見つからなければ null で返す。
+func (r *Resolver) toGraphUserReport(ctx context.Context, res *model.Report, reporters *reportReporters) *gqlmodel.UserReport {
 	targetType := gqlmodel.ReportTargetType(res.TargetType)
 	targetID := res.TargetID
 	if kind := reportTargetKind(targetType); kind != "" {
@@ -179,23 +227,42 @@ func (r *Resolver) toGraphUserReport(ctx context.Context, res *model.Report, rep
 			targetID = encodeGraphID(kind, numericID)
 		}
 	}
-	gqlReporter := toGraphDeletedUserWithID(res.ReporterID)
-	if reporter != nil {
-		gqlReporter = toGraphUser(reporter)
-	}
-	return &gqlmodel.UserReport{
+	out := &gqlmodel.UserReport{
 		ID:              res.ID,
 		TargetType:      targetType,
 		TargetID:        targetID,
 		Reason:          res.Reason,
 		CustomReason:    res.CustomReason,
 		Status:          gqlmodel.ReportStatus(res.Status),
-		Reporter:        gqlReporter,
-		Content:         res.PostContent,
 		ReportedContent: r.toGraphReportedContent(ctx, res.ReportedContent),
 		CreatedAt:       res.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:       res.UpdatedAt.Format(time.RFC3339),
 	}
+	if res.TargetType == model.TargetPost {
+		out.Content = res.PostContent
+	}
+	if res.ReporterKind == model.ReporterAdministrator {
+		out.ReporterKind = gqlmodel.ReporterKindAdministrator
+		out.ReporterAdministrator = toGraphAdministrator(reporters.admins[res.ReporterID])
+		return out
+	}
+	out.ReporterKind = gqlmodel.ReporterKindUser
+	if u, ok := reporters.users[res.ReporterID]; ok {
+		out.Reporter = toGraphUser(u)
+	} else {
+		out.Reporter = toGraphDeletedUserWithID(res.ReporterID)
+	}
+	return out
+}
+
+// reporterKindOf は通報した人の種類をトークンから決める。
+// administrators 表の ID を持つのはロールが "administrator" のトークンだけで、
+// "admin" は利用者の表の ID を持つ。
+func reporterKindOf(role string) model.ReporterKind {
+	if role == "administrator" {
+		return model.ReporterAdministrator
+	}
+	return model.ReporterUser
 }
 
 // toGraphReportedContent は通報時点の内容を管理者向けの形にする。
@@ -224,6 +291,7 @@ func (r *Resolver) toGraphReportedContent(ctx context.Context, m *model.Reported
 		AuthorName:  m.AuthorName,
 		Content:     m.Content,
 		Media:       media,
+		Video:       toGraphReportedVideo(m.Video),
 		ParentBody:  m.ParentBody,
 		PollOptions: append([]string{}, m.PollOptions...),
 		StampID:     m.StampID,

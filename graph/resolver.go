@@ -1,7 +1,9 @@
 package graph
 
 import (
+	"context"
 	"github.com/Cityboypenguin/SPACE-server/usecase/chatstamp"
+	videousecase "github.com/Cityboypenguin/SPACE-server/usecase/video"
 	"sync/atomic"
 
 	"github.com/Cityboypenguin/SPACE-server/internal/courseimport"
@@ -22,6 +24,7 @@ import (
 	favoriteuser "github.com/Cityboypenguin/SPACE-server/usecase/favorite_user"
 	inquiryusecase "github.com/Cityboypenguin/SPACE-server/usecase/inquiry"
 	mediausecase "github.com/Cityboypenguin/SPACE-server/usecase/media"
+	mediacatalogusecase "github.com/Cityboypenguin/SPACE-server/usecase/mediacatalog"
 	messageusecase "github.com/Cityboypenguin/SPACE-server/usecase/message"
 	ngwordusecase "github.com/Cityboypenguin/SPACE-server/usecase/ngword"
 	notificationuc "github.com/Cityboypenguin/SPACE-server/usecase/notification"
@@ -69,7 +72,14 @@ const CourseImportStatusTopic = "course_import:status"
 // 逆に、1つのパッケージのユースケースが並んでいるだけの塊（administrator、
 // favorite、block、terms など）は空行で区切ってあるだけにしてある。構造体に
 // しても増えるのは名前だけで、探しにくくなるぶん損になる。
+// UploadRateLimiter は利用者ごとの発行回数の制限（infra/redis.UploadURLLimiter）。
+type UploadRateLimiter interface {
+	Allow(ctx context.Context, userID int64) (bool, error)
+}
+
 type Resolver struct {
+	CommunityInvitations *communityusecase.InvitationService
+
 	StampService      *chatstamp.Service
 	StorageRepository repository.StorageRepository
 	// MessageStorageRepository は DM の添付だけを見る置き場。非公開のコンテナーを
@@ -78,8 +88,16 @@ type Resolver struct {
 	// StorageRepository と同じ型なので、取り違えても型では気づけない。DM に
 	// 関わる経路（送信の受け入れと、Message.media の表示URL）でだけこちらを使う。
 	MessageStorageRepository repository.StorageRepository
-	MaintenanceRepository    repository.MaintenanceRepository
-	MaintenanceFlag          *atomic.Bool
+	// VideoStorageRepository は動画とそのサムネイルの置き場。匿名読み取りを許さない
+	// コンテナーを指す。署名付きURLの発行（アップロード用）にだけ使い、表示用の
+	// URL は VideoService が保存期間に合わせた期限で作る。
+	VideoStorageRepository repository.StorageRepository
+	VideoService           *videousecase.Service
+	// ImageUploadRate は画像の署名付きアップロードURLの発行回数の制限。nil なら制限しない。
+	// 動画本体の URL は VideoService が別に数える。
+	ImageUploadRate       UploadRateLimiter
+	MaintenanceRepository repository.MaintenanceRepository
+	MaintenanceFlag       *atomic.Bool
 
 	UserUseCases
 	PostUseCases
@@ -176,6 +194,9 @@ type Resolver struct {
 
 	// CourseImages は授業内チャットの画像の一元管理（管理画面）。
 	CourseImages *courseimageusecase.Service
+
+	// MediaCatalog は DM 以外の画像・動画の一覧（管理画面の検閲用）。
+	MediaCatalog *mediacatalogusecase.Service
 
 	// Addenda は質問・回答への追記。
 	Addenda *addendumusecase.Service

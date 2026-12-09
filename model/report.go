@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type ReportStatus string
 
@@ -24,9 +27,21 @@ const (
 	TargetThread    ReportTargetType = "THREAD"    // コミュニティ・授業内チャットのスレッド（題名と作成者）
 )
 
+// ReporterKind は通報した人の種類。ReporterID がどの表の ID かを決める。
+//
+// 管理者（administrators）と利用者（users）は ID の番号が重なるので、種類を見ずに
+// ReporterID で利用者を引くと、管理者の通報が別の利用者の通報に見えてしまう。
+type ReporterKind string
+
+const (
+	ReporterUser          ReporterKind = "user"
+	ReporterAdministrator ReporterKind = "administrator"
+)
+
 type Report struct {
 	ID           string
 	ReporterID   int64
+	ReporterKind ReporterKind
 	Reporter     User
 	TargetType   ReportTargetType
 	TargetID     string
@@ -67,6 +82,8 @@ type ReportedContent struct {
 	// Content はメッセージ・質問・回答の本文、または投票の設問。
 	Content string                 `json:"content"`
 	Media   []ReportedContentMedia `json:"media"`
+	// Video はメッセージに付いていた動画。通報の時点のキーを持つ（ReportedContentVideo 参照）。
+	Video *ReportedContentVideo `json:"video,omitempty"`
 	// StampID はスタンプだけのメッセージのスタンプのID。Content は空になる。
 	StampID *string `json:"stampId,omitempty"`
 	// Addenda は質問・回答への追記（古い順）。通報の時点までに足されたもの。
@@ -89,8 +106,54 @@ type ReportedContentMedia struct {
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
+// ReportedContentVideo は通報を受けた時点の動画。
+//
+// 画像と違って写し取らない（動画は大きく、保存期間の決まりもある）。ファイルは元の
+// キーのまま、未対応・確認中の通報が付いている間は日次の削除から外し、退会のときも
+// 消さずに残す（usecase/video）。通報への対応が終わったら通常の決まりで消える。
+type ReportedContentVideo struct {
+	MediaID      int64     `json:"mediaId"`
+	StorageKey   string    `json:"storageKey"`
+	ThumbnailKey string    `json:"thumbnailKey"`
+	SizeBytes    int64     `json:"sizeBytes"`
+	DurationMs   int64     `json:"durationMs"`
+	Width        int       `json:"width"`
+	Height       int       `json:"height"`
+	HasAudio     bool      `json:"hasAudio"`
+	CreatedAt    time.Time `json:"createdAt"`
+}
+
 type ReportSearchFilter struct {
 	Status     *ReportStatus
 	TargetType *ReportTargetType
-	ReporterID *int64
+	// ReporterID は利用者の ID。管理者の通報は対象にしない。
+	ReporterID   *int64
+	ReporterKind *ReporterKind
+	// Contains は通報された内容に画像・動画が含まれるもので絞る。
+	Contains *ReportContains
+}
+
+// ReportContains は通報された内容に含まれるもの。
+//
+// メッセージ・質問・回答は通報の時点の写しで見る。投稿は写しに添付を持たないので、
+// 投稿に今付いている画像・動画で見る。
+type ReportContains string
+
+const (
+	ReportContainsImage ReportContains = "image"
+	ReportContainsVideo ReportContains = "video"
+)
+
+// MediaFlags は写しに画像・動画が含まれるか。写しが無ければどちらも false。
+func (c *ReportedContent) MediaFlags() (hasImage, hasVideo bool) {
+	if c == nil {
+		return false, false
+	}
+	// 添付（Media）は画像だけ。古い写しで種類が空のものも画像として数える。
+	for _, m := range c.Media {
+		if !strings.HasPrefix(m.ContentType, "video/") {
+			hasImage = true
+		}
+	}
+	return hasImage, c.Video != nil
 }

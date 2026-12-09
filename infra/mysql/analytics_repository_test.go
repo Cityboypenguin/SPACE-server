@@ -131,6 +131,9 @@ func analyticsSchemaDDL() []string {
 		)`,
 		`CREATE TABLE post_media (post_id BIGINT NOT NULL, media_id BIGINT NOT NULL)`,
 		`CREATE TABLE media (id BIGINT NOT NULL, content_type VARCHAR(100) NOT NULL, PRIMARY KEY (id))`,
+		// 動画は post_media ではなく post_videos に入る（db/migrations/130・131）。
+		`CREATE TABLE post_videos (post_id BIGINT NOT NULL, media_id BIGINT NOT NULL, PRIMARY KEY (post_id))`,
+		`CREATE TABLE video_assets (media_id BIGINT NOT NULL, removed_reason VARCHAR(20) NULL, PRIMARY KEY (media_id))`,
 		`CREATE TABLE favorites (id BIGINT NOT NULL AUTO_INCREMENT, created_at BIGINT NOT NULL, PRIMARY KEY (id))`,
 		`CREATE TABLE favorite_users (id BIGINT NOT NULL AUTO_INCREMENT, created_at BIGINT NOT NULL, PRIMARY KEY (id))`,
 		`CREATE TABLE rooms (id BIGINT NOT NULL AUTO_INCREMENT, type VARCHAR(50) NOT NULL, parent_room_id BIGINT NULL, PRIMARY KEY (id))`,
@@ -440,8 +443,9 @@ func TestTimeSeriesRunsOnlyRequestedSeries(t *testing.T) {
 		return c.selects
 	}
 
-	if got := run(repository.AllFields()); got != 6 {
-		t.Fatalf("全系列で SELECT %d 本、期待 6 本", got)
+	// 系列は posts・comments・messages・dm/community/course の3つ・newUsers・likes・activeUsers。
+	if got := run(repository.AllFields()); got != 9 {
+		t.Fatalf("全系列で SELECT %d 本、期待 9 本", got)
 	}
 	if got := run(repository.NewFieldSet([]string{"label", "posts"})); got != 1 {
 		t.Fatalf("posts だけで SELECT %d 本、期待 1 本（label は SQL を伴わない）", got)
@@ -635,8 +639,9 @@ func TestTimeSeriesHourlyRunsOnlyRequestedSeries(t *testing.T) {
 		return c.selects
 	}
 
-	if got := run(repository.AllFields()); got != 6 {
-		t.Fatalf("全系列で SELECT %d 本、期待 6 本", got)
+	// 系列は posts・comments・messages・dm/community/course の3つ・newUsers・likes・activeUsers。
+	if got := run(repository.AllFields()); got != 9 {
+		t.Fatalf("全系列で SELECT %d 本、期待 9 本", got)
 	}
 	if got := run(repository.NewFieldSet([]string{"label", "activeUsers"})); got != 1 {
 		t.Fatalf("activeUsers だけで SELECT %d 本、期待 1 本", got)
@@ -839,5 +844,91 @@ func TestTimeSeriesDailyActiveUsersAcrossARange(t *testing.T) {
 		if want[p.Label] != p.ActiveUsers {
 			t.Errorf("activeUsers[%s] = %d, want %d", p.Label, p.ActiveUsers, want[p.Label])
 		}
+	}
+}
+
+// 動画付き投稿は post_videos から数える（動画は post_media に入らない）。
+// 投稿者が編集で外した動画・削除された投稿・返信は数えず、管理者が外した動画と
+// 画像だけの投稿は動画付きに入れない／入れる、をここで固定する。
+func TestAnalyticsCountsPostsWithVideo(t *testing.T) {
+	db, cleanup := analyticsTestDB(t)
+	defer cleanup()
+	now := time.Now().Unix()
+
+	mustExec(t, db, `INSERT INTO posts (id, user_id, parent_id, created_at, deleted_at) VALUES
+		(1, 10, NULL, ?, NULL),
+		(2, 10, NULL, ?, NULL),
+		(3, 10, NULL, ?, ?),
+		(4, 10, 1, ?, NULL),
+		(5, 10, NULL, ?, NULL),
+		(6, 10, NULL, ?, NULL)`, now, now, now, now, now, now, now)
+	// 1: 動画あり / 2: 投稿者が外した / 3: 投稿ごと削除 / 4: 返信 / 5: 管理者が外した / 6: 画像だけ
+	mustExec(t, db, `INSERT INTO post_videos (post_id, media_id) VALUES (1, 101), (2, 102), (3, 103), (4, 104), (5, 105)`)
+	mustExec(t, db, `INSERT INTO video_assets (media_id, removed_reason) VALUES (101, NULL), (102, 'author'), (103, NULL), (104, NULL), (105, 'admin')`)
+	mustExec(t, db, `INSERT INTO media (id, content_type) VALUES (106, 'image/png')`)
+	mustExec(t, db, `INSERT INTO post_media (post_id, media_id) VALUES (6, 106)`)
+
+	s, err := NewMySQLAnalyticsRepository(db).GetAnalyticsSummary(context.Background(), repository.AllFields())
+	if err != nil {
+		t.Fatalf("GetAnalyticsSummary failed: %v", err)
+	}
+	if s.PostsWithVideo != 2 {
+		t.Errorf("PostsWithVideo = %d, want 2 (投稿1と、管理者が外した投稿5)", s.PostsWithVideo)
+	}
+	if s.PostsWithImage != 1 {
+		t.Errorf("PostsWithImage = %d, want 1", s.PostsWithImage)
+	}
+}
+
+// メッセージ数を DM・コミュニティ・授業チャットに分ける。スレッドの中の発言は親の種類に入り、
+// 削除済みは数えない。3つの合計は総数と一致する（サマリー・本日・時系列のどれでも）。
+func TestAnalyticsSplitsMessagesByRoomType(t *testing.T) {
+	db, cleanup := analyticsTestDB(t)
+	defer cleanup()
+	now := time.Now()
+	today := now.Unix()
+	old := now.AddDate(0, 0, -3).Unix()
+
+	mustExec(t, db, `INSERT INTO rooms (id, type, parent_room_id) VALUES
+		(1, 'dm', NULL), (2, 'community', NULL), (3, 'community', 2), (4, 'course', NULL), (5, 'course', 4)`)
+	mustExec(t, db, `INSERT INTO messages (room_id, user_id, created_at, deleted_at) VALUES
+		(1, 10, ?, NULL), (1, 10, ?, NULL), (1, 10, ?, ?),
+		(2, 10, ?, NULL), (3, 10, ?, NULL), (3, 10, ?, NULL),
+		(4, 10, ?, NULL), (5, 10, ?, NULL), (5, 10, ?, NULL), (4, 10, ?, ?)`,
+		today, old, today, today, // DM: 本日1・3日前1・削除1
+		today, today, old, // コミュニティ: 本体1・スレッド2（うち1件は3日前）
+		old, today, today, today, today) // 授業: 本体1（3日前）・スレッド2・削除1
+
+	s, err := NewMySQLAnalyticsRepository(db).GetAnalyticsSummary(context.Background(), repository.AllFields())
+	if err != nil {
+		t.Fatalf("GetAnalyticsSummary failed: %v", err)
+	}
+	got := [...]int{s.TotalMessages, s.DMMessages, s.CommunityMessages, s.CourseMessages}
+	if got != [...]int{8, 2, 3, 3} {
+		t.Errorf("total/dm/community/course = %v, want [8 2 3 3]", got)
+	}
+	gotToday := [...]int{s.MessagesToday, s.DMMessagesToday, s.CommunityMessagesToday, s.CourseMessagesToday}
+	if gotToday != [...]int{5, 1, 2, 2} {
+		t.Errorf("today total/dm/community/course = %v, want [5 1 2 2]", gotToday)
+	}
+
+	from := now.AddDate(0, 0, -5).In(appJST).Format("2006-01-02")
+	to := now.In(appJST).Format("2006-01-02")
+	points, err := NewMySQLAnalyticsRepository(db).GetTimeSeries(context.Background(), "day", from, to, repository.AllFields())
+	if err != nil {
+		t.Fatalf("GetTimeSeries failed: %v", err)
+	}
+	var sum [4]int
+	for _, p := range points {
+		if p.DMMessages+p.CommunityMessages+p.CourseMessages != p.Messages {
+			t.Errorf("%s: dm+community+course = %d, messages = %d", p.Label, p.DMMessages+p.CommunityMessages+p.CourseMessages, p.Messages)
+		}
+		sum[0] += p.Messages
+		sum[1] += p.DMMessages
+		sum[2] += p.CommunityMessages
+		sum[3] += p.CourseMessages
+	}
+	if sum != [4]int{8, 2, 3, 3} {
+		t.Errorf("time series sums = %v, want [8 2 3 3]", sum)
 	}
 }

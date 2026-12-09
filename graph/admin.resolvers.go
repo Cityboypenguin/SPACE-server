@@ -436,6 +436,17 @@ func (r *mutationResolver) ToggleCourseChat(ctx context.Context, enabled bool) (
 	return enabled, nil
 }
 
+// ToggleTimetableEnabled is the resolver for the toggleTimetableEnabled field.
+func (r *mutationResolver) ToggleTimetableEnabled(ctx context.Context, enabled bool) (bool, error) {
+	if err := r.ManageSystemSettingUsecase.SetTimetableEnabled(ctx, enabled); err != nil {
+		return false, err
+	}
+	if r.SSEBroker != nil {
+		r.SSEBroker.Broadcast("timetable_status", map[string]any{"enabled": enabled})
+	}
+	return enabled, nil
+}
+
 // RecordSessionData is the resolver for the recordSessionData field.
 func (r *mutationResolver) RecordSessionData(ctx context.Context, input gqlmodel.RecordSessionDataInput) (bool, error) {
 	pageViews := make([]repository.PageViewInput, len(input.PageViews))
@@ -544,6 +555,14 @@ func (r *queryResolver) CourseChatEnabled(ctx context.Context) (bool, error) {
 	return r.ManageSystemSettingUsecase.IsCourseChatEnabled(ctx)
 }
 
+// TimetableEnabled is the resolver for the timetableEnabled field.
+func (r *queryResolver) TimetableEnabled(ctx context.Context) (bool, error) {
+	if _, err := requireAuth(ctx); err != nil {
+		return false, err
+	}
+	return r.ManageSystemSettingUsecase.IsTimetableEnabled(ctx)
+}
+
 // AdminGetFavoriteUsers is the resolver for the adminGetFavoriteUsers field.
 func (r *queryResolver) AdminGetFavoriteUsers(ctx context.Context, userID string, limit *int32, offset *int32) ([]*gqlmodel.User, error) {
 	if _, err := requireAdminAuth(ctx); err != nil {
@@ -616,13 +635,16 @@ func (r *queryResolver) AdminGetTimeSeries(ctx context.Context, granularity gqlm
 	gqlPoints := make([]*gqlmodel.TimeSeriesPoint, len(points))
 	for i, p := range points {
 		gqlPoints[i] = &gqlmodel.TimeSeriesPoint{
-			Label:       p.Label,
-			Posts:       int32(p.Posts),
-			Comments:    int32(p.Comments),
-			Messages:    int32(p.Messages),
-			NewUsers:    int32(p.NewUsers),
-			Likes:       int32(p.Likes),
-			ActiveUsers: int32(p.ActiveUsers),
+			Label:             p.Label,
+			Posts:             int32(p.Posts),
+			Comments:          int32(p.Comments),
+			Messages:          int32(p.Messages),
+			DmMessages:        int32(p.DMMessages),
+			CommunityMessages: int32(p.CommunityMessages),
+			CourseMessages:    int32(p.CourseMessages),
+			NewUsers:          int32(p.NewUsers),
+			Likes:             int32(p.Likes),
+			ActiveUsers:       int32(p.ActiveUsers),
 		}
 	}
 	return &gqlmodel.TimeSeriesData{Points: gqlPoints}, nil

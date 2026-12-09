@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	videousecase "github.com/Cityboypenguin/SPACE-server/usecase/video"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -21,6 +23,7 @@ import (
 	"github.com/Cityboypenguin/SPACE-server/graph"
 	azurerepo "github.com/Cityboypenguin/SPACE-server/infra/azure"
 	infracache "github.com/Cityboypenguin/SPACE-server/infra/cache"
+	infraffmpeg "github.com/Cityboypenguin/SPACE-server/infra/ffmpeg"
 	miniorepo "github.com/Cityboypenguin/SPACE-server/infra/minio"
 	"github.com/Cityboypenguin/SPACE-server/infra/mysql"
 	infraredis "github.com/Cityboypenguin/SPACE-server/infra/redis"
@@ -54,6 +57,7 @@ import (
 	blusecase "github.com/Cityboypenguin/SPACE-server/usecase/block"
 	chatusecase "github.com/Cityboypenguin/SPACE-server/usecase/chat"
 	"github.com/Cityboypenguin/SPACE-server/usecase/chatstamp"
+	communityusecase "github.com/Cityboypenguin/SPACE-server/usecase/community"
 	courseusecase "github.com/Cityboypenguin/SPACE-server/usecase/course"
 	courseimageusecase "github.com/Cityboypenguin/SPACE-server/usecase/courseimage"
 	favoriteusecase "github.com/Cityboypenguin/SPACE-server/usecase/favorite"
@@ -61,6 +65,7 @@ import (
 	inquiryusecase "github.com/Cityboypenguin/SPACE-server/usecase/inquiry"
 	"github.com/Cityboypenguin/SPACE-server/usecase/loginguard"
 	mediausecase "github.com/Cityboypenguin/SPACE-server/usecase/media"
+	mediacatalogusecase "github.com/Cityboypenguin/SPACE-server/usecase/mediacatalog"
 	messageusecase "github.com/Cityboypenguin/SPACE-server/usecase/message"
 	ngwordusecase "github.com/Cityboypenguin/SPACE-server/usecase/ngword"
 	notificationuc "github.com/Cityboypenguin/SPACE-server/usecase/notification"
@@ -103,6 +108,21 @@ const pubsubChannelPrefix = "space:pubsub:"
 // removedImagePurgeHourJST は外した画像の自動削除を走らせる時刻。利用の少ない時間帯にする。
 const removedImagePurgeHourJST = 5
 
+// videoPurgeHourJST は動画の実体を消す日次の処理を走らせる時刻。
+const videoPurgeHourJST = 4
+
+// 動画の署名付きURLを1人が出せる回数（1時間あたり）。圧縮のやり直しや失敗した
+// アップロードのやり直しには足り、機械的な取りすぎは止まる数にしてある。
+// 1日の本数の上限（system_settings）とは別物。
+const (
+	videoUploadURLLimit  = 20
+	videoUploadURLWindow = time.Hour
+	// imageUploadURLLimit は画像の署名付きURLの1人1時間の上限。投稿1件に画像4枚、
+	// 動画のサムネイル、アバターの付け直しなどを重ねても普通の使い方では届かない値。
+	imageUploadURLLimit  = 120
+	imageUploadURLWindow = time.Hour
+)
+
 func main() {
 	isProd := os.Getenv("APP_ENV") == "production"
 
@@ -138,6 +158,17 @@ func main() {
 	reportRepository, err := mysql.NewMySQLReportRepository(database)
 	if err != nil {
 		logger.Log.Fatal().Err(err).Msg("failed to initialize report encryption")
+	}
+	// 通報の写しに画像・動画が含まれるかの印を、印を持つ前の通報について埋める（一覧の絞り込み用）。
+	// ベストエフォート。失敗しても起動は続け、次の起動でやり直す。
+	if backfiller, ok := reportRepository.(interface {
+		BackfillSnapshotMediaFlags(context.Context) (int, error)
+	}); ok {
+		if filled, err := backfiller.BackfillSnapshotMediaFlags(context.Background()); err != nil {
+			logger.Log.Error().Err(err).Msg("failed to fill the media flags of existing reports; will retry on next startup")
+		} else if filled > 0 {
+			logger.Log.Info().Int("count", filled).Msg("filled the media flags of existing reports")
+		}
 	}
 	favoriteuserRepository := mysql.NewMySQLFavoriteUserRepository(database)
 	blockRepository := mysql.NewMySQLBlockRepository(database)
@@ -223,6 +254,12 @@ func main() {
 	var storageRepository repository.StorageRepository
 	var messageStorageRepository repository.StorageRepository
 	var privateStorageRepository repository.PrivateStorageRepository
+	// videoStorageRepository は動画とサムネイルの置き場（匿名読み取りなし）。
+	// videoStore は同じものを、期限付きの再生用URLを出す口として持つ。
+	var videoStorageRepository repository.StorageRepository
+	var videoStore videousecase.Store
+	// videoFiles は同じものを、サーバーでの作り直し（読み込み・書き込み）の口として持つ。
+	var videoFiles videousecase.ProcessStore
 	if os.Getenv("STORAGE_PROVIDER") == "azure" {
 		storage, storageErr := azurerepo.New(context.Background())
 		err = storageErr
@@ -232,6 +269,8 @@ func main() {
 		storageRepository = storage
 		privateStorageRepository = storage
 		messageStorageRepository = storage.ForContainer(messageMediaContainer(), true)
+		videos := storage.ForContainer(videoContainer(), true)
+		videoStorageRepository, videoStore, videoFiles = videos, videos, videos
 	} else {
 		storage, storageErr := miniorepo.New()
 		err = storageErr
@@ -241,6 +280,8 @@ func main() {
 		storageRepository = storage
 		privateStorageRepository = storage
 		messageStorageRepository = storage.ForBucket(messageMediaContainer(), true)
+		videos := storage.ForBucket(videoContainer(), true)
+		videoStorageRepository, videoStore, videoFiles = videos, videos, videos
 	}
 	activityArchiveRepository := mysql.NewMySQLActivityArchiveRepository(database)
 	activityArchiver, err := activityarchive.New(activityArchiveRepository, privateStorageRepository, config.ActivityArchiveHMACKey(isProd))
@@ -269,7 +310,49 @@ func main() {
 	updateMyProfileUseCase := profileusecase.NewUpdateMyProfileUseCase(userRepository, profileRepository, txManager)
 	// アップロードの受け入れ（上限・種別の検査と、署名付きURLの及ばないキーへの移送）。
 	// 1つ作って、オブジェクトキーを保存するユースケース全部へ配る。
-	uploadAcceptor := upload.NewAcceptor(storageRepository, messageStorageRepository)
+	uploadAcceptor := upload.NewAcceptor(storageRepository, messageStorageRepository, videoStorageRepository)
+
+	// 動画（受け入れ・再生・保存期間・実体の削除・集計）。再生の可否は投稿・メッセージを
+	// 見てよいかに従う。メッセージの判定（chatAccessPolicy）は下で作るので、ここでは
+	// 後から入る変数を参照する。
+	var videoMessageAccess chatusecase.AccessPolicy
+	videoRepository := mysql.NewMySQLVideoRepository(database)
+	// サーバーでの作り直し（usecase/video/process.go）。保存した動画は作り直すまで再生できない。
+	videoProcessor := newVideoProcessor(isProd, videoRepository, videoFiles)
+	var enqueueVideo func(int64)
+	if videoProcessor != nil {
+		enqueueVideo = videoProcessor.Enqueue
+	}
+	videoService := videousecase.NewService(videousecase.Deps{
+		Videos:   videoRepository,
+		Settings: mysql.NewMySQLSystemSettingRepository(database),
+		Store:    videoStore,
+		CanViewPost: func(ctx context.Context, postID int64) (bool, error) {
+			// GetPostByID は削除済み・ブロック関係・退会手続き中の投稿者を除いて返す。
+			p, err := postRepository.GetPostByID(ctx, postID)
+			return p != nil, err
+		},
+		CanViewMessage: func(ctx context.Context, messageID int64) (bool, error) {
+			m, err := messageRepository.GetMessageByID(ctx, messageID)
+			if err != nil || m == nil || m.IsDeleted() || videoMessageAccess == nil {
+				return false, err
+			}
+			if _, err := videoMessageAccess.EnsureReadAccess(ctx, m.RoomID); err != nil {
+				// 見られない理由が何であれ「見られない」とだけ答え、エラーの文言は返さない。
+				// EnsureReadAccess は非メンバーに型の無い "forbidden: not a member of this room"、
+				// 消えたルームに "room not found: <id>" を返すため、コードで振り分けると
+				// それが素通りし、「動画が見つかりません」との違いで動画の有無が分かってしまう。
+				if apperr.CodeOf(err) == apperr.CodeInternal {
+					logger.Log.Warn().Err(err).Int64("messageID", messageID).Msg("video playback: room read check failed")
+				}
+				return false, nil
+			}
+			return true, nil
+		},
+		UploadRate:   infraredis.NewVideoUploadLimiter(redisClient, videoUploadURLLimit, videoUploadURLWindow),
+		BackstopDays: videoLifecycleBackstopDays(),
+		Enqueue:      enqueueVideo,
+	})
 
 	// 退会（本人・管理者・猶予切れ）。添付の実体の後片付けは受け入れと同じ置き場で行う。
 	accountPurgeCtx, stopAccountPurge := context.WithCancel(context.Background())
@@ -370,7 +453,7 @@ func main() {
 	// メッセージの保存処理（送信・編集・削除）は usecase/chat/internal/messagestore に
 	// あり、ここから直接は組み立てられない。認可を通さず保存を叩ける口を作らないための
 	// 構造なので、束ごと受け取ってチャットサービスへ渡す（usecase/chat/writers.go 参照）。
-	chatMessageWriters := chatusecase.NewMessageWriters(uploadAcceptor, messageRepository, messageRepository, messageRepository, mediaRepository, txManager)
+	chatMessageWriters := chatusecase.NewMessageWriters(uploadAcceptor, messageRepository, messageRepository, messageRepository, mediaRepository, txManager, videoService)
 	resolveMessageMentionsUseCase := messageusecase.NewResolveMentionsUseCase(userRepository, roomRepository, roomUserRepository, blockRepository)
 	listMessageMentionsUseCase := messageusecase.NewListMentionsByMessageIDsUseCase(messageRepository)
 	getLastMessagesByRoomIDsUseCase := messageusecase.NewGetLastMessagesByRoomIDsUseCase(messageRepository)
@@ -385,7 +468,6 @@ func main() {
 	getOrCreateDMRoomUseCase := roomusecase.NewGetOrCreateDMRoomUseCase(roomUserRepository, userRepository)
 	leaveCommunityUseCase := roomusecase.NewLeaveCommunityUseCase(roomRepository, roomUserRepository, txManager)
 	deleteOrphanedDMUseCase := roomusecase.NewDeleteOrphanedDMUseCase(roomRepository, roomUserRepository, txManager)
-	joinRoomUseCase := roomusecase.NewJoinRoomUseCase(roomRepository, roomUserRepository)
 	getRoomUserRoleUseCase := roomusecase.NewGetRoomUserRoleUseCase(roomUserRepository)
 	setRoomUserRoleUseCase := roomusecase.NewSetRoomUserRoleUseCase(roomUserRepository)
 	listRoomMembersWithRolesUseCase := roomusecase.NewListRoomMembersWithRolesUseCase(roomUserRepository)
@@ -473,17 +555,20 @@ func main() {
 		Notifier:      notificationPublisher,
 		Media:         mediaRepository,
 		ReportedMedia: reportedmediausecase.New(reportRepository, storageRepository, messageStorageRepository),
-		Objects:       uploadAcceptor,
-		TxManager:     txManager,
+		// 通報中のメッセージの動画は、通報への対応が終わるまで残す。
+		ReportedVideos: videoService,
+		Objects:        uploadAcceptor,
+		TxManager:      txManager,
 	}
 	deleteUserUseCase := userusecase.NewDeleteUserUseCase(accountDeletionDeps)
 	deleteMyAccountUseCase := userusecase.NewDeleteMyAccountUseCase(accountDeletionDeps)
 	removedImagePurgeDone := make(chan struct{})
+	videoPurgeDone := make(chan struct{})
 	accountPurger := accountpurge.New(userusecase.NewPurgeExpiredAccountsUseCase(accountDeletionDeps))
 
 	// 通知発行を伴うユースケースは publisher を注入して生成する。
-	createPostUseCase := postusecase.NewCreatePostUseCase(uploadAcceptor, postRepository, mediaRepository, userRepository, blockRepository, txManager, notificationPublisher)
-	updatePostUseCase := postusecase.NewUpdatePostUseCase(uploadAcceptor, postRepository, mediaRepository, userRepository, blockRepository, txManager, notificationPublisher)
+	createPostUseCase := postusecase.NewCreatePostUseCase(uploadAcceptor, postRepository, mediaRepository, userRepository, blockRepository, txManager, notificationPublisher, videoService)
+	updatePostUseCase := postusecase.NewUpdatePostUseCase(uploadAcceptor, postRepository, mediaRepository, userRepository, blockRepository, txManager, notificationPublisher, videoService)
 	listPostMentionsUseCase := postusecase.NewListMentionsByPostIDsUseCase(postRepository)
 
 	// DataLoader からしか使わないバッチ取得の口。リゾルバは dataloader.For(ctx) 経由で
@@ -573,11 +658,19 @@ func main() {
 		CheckBlockRelation: checkBlockRelationUseCase,
 		GetUser:            getUserByIDUseCase,
 	})
+	videoMessageAccess = chatAccessPolicy
 	// NGワード。授業内チャットのメッセージ・質問・回答を、投稿の前に検査する。
 	ngWordRepository := mysql.NewMySQLNGWordRepository(database)
 	ngWordGuard := ngwordusecase.NewGuard(ngWordRepository)
 	ngWordAdmin := ngwordusecase.NewAdminService(ngWordRepository, ngWordGuard)
 	stampService := &chatstamp.Service{Repo: &mysql.ChatStampRepository{DB: database}, Uploads: uploadAcceptor, Tx: txManager}
+	communityInvitations := &communityusecase.InvitationService{
+		Store: &mysql.CommunityInvitationRepository{DB: database},
+		Rooms: roomRepository, Members: roomUserRepository, Communities: communityRepository,
+		Users: userRepository, Blocks: blockRepository, Tx: txManager, Notifications: notificationPublisher,
+		Stamps: stampService.Repo, Messages: chatMessageWriters, Events: chatEventPublisher,
+		Delivery: sseBroker,
+	}
 	chatCommandService := chatusecase.NewMessageCommandService(chatusecase.MessageCommandDeps{
 		Stamps:           stampService,
 		NGWords:          ngWordGuard,
@@ -654,9 +747,13 @@ func main() {
 		Events: chatEventPublisher, NGWords: ngWordGuard,
 	}
 	resolver := &graph.Resolver{
-		StampService: stampService,
+		StampService:             stampService,
+		CommunityInvitations:     communityInvitations,
 		StorageRepository:        storageRepository,
 		MessageStorageRepository: messageStorageRepository,
+		VideoStorageRepository:   videoStorageRepository,
+		VideoService:             videoService,
+		ImageUploadRate:          infraredis.NewImageUploadLimiter(redisClient, imageUploadURLLimit, imageUploadURLWindow),
 		MaintenanceRepository:    maintenanceRepository,
 		MaintenanceFlag:          maintenanceFlag,
 
@@ -751,7 +848,7 @@ func main() {
 			GetOrCreateDMRoomUseCase:            getOrCreateDMRoomUseCase,
 			LeaveCommunityUseCase:               leaveCommunityUseCase,
 			DeleteOrphanedDMUseCase:             deleteOrphanedDMUseCase,
-			JoinRoomUseCase:                     joinRoomUseCase,
+			JoinRoomUseCase:                     communityInvitations,
 			GetRoomUserRoleUseCase:              getRoomUserRoleUseCase,
 			SetRoomUserRoleUseCase:              setRoomUserRoleUseCase,
 			ListRoomMembersWithRolesUseCase:     listRoomMembersWithRolesUseCase,
@@ -776,9 +873,11 @@ func main() {
 			Addenda:   addendumRepository,
 			Media:     mediaRepository,
 			Users:     getUserByIDUseCase,
+			Videos:    videoService,
 		}),
 		ManageReportUsecase:                *manageReportUseCase,
 		CourseImages:                       courseImageService,
+		MediaCatalog:                       mediacatalogusecase.NewService(mysql.NewMySQLMediaCatalogRepository(database)),
 		Addenda:                            addendumService,
 		NGWordAdmin:                        ngWordAdmin,
 		ManageNotificationRecipientUsecase: reportusecase.NewManageNotificationRecipientUsecase(reportNotificationRecipientRepository),
@@ -903,6 +1002,8 @@ func main() {
 		ListMediaByMessageIDs:          listMediaByMessageIDsUseCase,
 		ListMediaByQuestionIDs:         listMediaByQuestionIDsUseCase,
 		ListMediaByAnswerIDs:           listMediaByAnswerIDsUseCase,
+		ListVideosByPostIDs:            videoService.ListByPostIDs,
+		ListVideosByMessageIDs:         videoService.ListByMessageIDs,
 		GetRepliesByPostIDs:            getRepliesByPostIDsUseCase,
 		GetRepliesByPostIDsIncludeDel:  getRepliesByPostIDsIncludeDeletedUseCase,
 		GetFavoritesByPostIDs:          getFavoritesByPostIDsUseCase,
@@ -975,7 +1076,7 @@ func main() {
 			var userID int64
 			var token string
 			if claims, ok := auth.ClaimsFromContext(ctx); ok {
-				userID = claims.ID
+				userID = wsLimiterKey(claims)
 				token, _ = auth.TokenFromContext(ctx)
 			} else {
 				authHeader := authHeaderFromInitPayload(initPayload)
@@ -989,7 +1090,7 @@ func main() {
 				}
 				ctx = auth.WithClaims(ctx, claims)
 				ctx = auth.WithToken(ctx, tokenStr)
-				userID = claims.ID
+				userID = wsLimiterKey(claims)
 				token = tokenStr
 			}
 
@@ -1083,6 +1184,22 @@ func main() {
 			DoneMessage: "purged the removed course chat images past their retention",
 		}).Run(accountPurgeCtx)
 	}()
+	videoProcessDone := make(chan struct{})
+	go func() {
+		defer close(videoProcessDone)
+		if videoProcessor != nil {
+			videoProcessor.Run(accountPurgeCtx)
+		}
+	}()
+	go func() {
+		defer close(videoPurgeDone)
+		(&dailyjob.Runner{
+			Name:        "video_purge",
+			HourJST:     videoPurgeHourJST,
+			Exec:        videoService.PurgeDue,
+			DoneMessage: "deleted the video files past their retention",
+		}).Run(accountPurgeCtx)
+	}()
 
 	go func() {
 		if err := e.Start(":8080"); err != nil && err != http.ErrServerClosed {
@@ -1113,6 +1230,16 @@ func main() {
 	case <-removedImagePurgeDone:
 	case <-shutdownCtx.Done():
 		logger.Log.Error().Err(shutdownCtx.Err()).Msg("removed image purge did not stop before shutdown")
+	}
+	select {
+	case <-videoProcessDone:
+	case <-shutdownCtx.Done():
+		logger.Log.Error().Err(shutdownCtx.Err()).Msg("video processing did not stop before shutdown")
+	}
+	select {
+	case <-videoPurgeDone:
+	case <-shutdownCtx.Done():
+		logger.Log.Error().Err(shutdownCtx.Err()).Msg("video purge did not stop before shutdown")
 	}
 	select {
 	case <-accountPurgeDone:
@@ -1188,6 +1315,73 @@ func messageMediaContainer() string {
 		return v
 	}
 	return "space-message-media"
+}
+
+// videoContainer は動画とサムネイルを入れるコンテナー（バケット）名。
+//
+// 匿名読み取りを許さないコンテナーにすること。動画は保存期間の期限を越えて
+// 見られてはいけないので、表示は期限付きの署名付きURLだけで配る。
+func videoContainer() string {
+	if v := strings.TrimSpace(os.Getenv("VIDEO_CONTAINER")); v != "" {
+		return v
+	}
+	return "space-videos"
+}
+
+// videoLifecycleBackstopDays は Azure のライフサイクル管理が動画を消す日数
+// （VIDEO_LIFECYCLE_BACKSTOP_DAYS）。Azure 側の規則と同じ値を入れる。
+// 未設定なら 0（安全網なし）で、保存期間の上限を設けない。
+// newVideoProcessor はサーバーでの作り直しを用意する。
+//
+// ffmpeg が無い（または H.264/AAC で書き出せない）と、保存した動画がいつまでも
+// 「処理中」のまま再生できない。本番ではそれに気付けるよう起動を止める。開発環境では
+// 動画の再生以外を触れるよう、ログに残して作り直し無しで起動する。
+//
+// 同時に作り直す本数（VIDEO_TRANSCODE_WORKERS、既定 1）と、1本に使うスレッド数
+// （VIDEO_TRANSCODE_THREADS、既定 2）は VM の CPU の数に合わせて変える。既定は2コアの VM
+// を想定し、API の応答に CPU を残す。
+func newVideoProcessor(isProd bool, videos repository.VideoRepository, files videousecase.ProcessStore) *videousecase.Processor {
+	transcoder, err := infraffmpeg.New(positiveIntEnv("VIDEO_TRANSCODE_THREADS", 2))
+	if err != nil {
+		if isProd {
+			logger.Log.Fatal().Err(err).Msg("ffmpeg is required to re-encode uploaded videos")
+		}
+		logger.Log.Error().Err(err).Msg("ffmpeg is not available; uploaded videos will stay processing and cannot be played")
+		return nil
+	}
+	return videousecase.NewProcessor(videousecase.ProcessorDeps{
+		Videos:     videos,
+		Store:      files,
+		Transcoder: transcoder,
+		NewKey:     upload.ReencodedVideoKeyFor,
+		MaxBytes:   upload.VideoMaxBytes,
+		Workers:    positiveIntEnv("VIDEO_TRANSCODE_WORKERS", 1),
+	})
+}
+
+// positiveIntEnv は正の整数の環境変数を読む。空なら def。
+func positiveIntEnv(name string, def int) int {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		logger.Log.Fatal().Str("value", raw).Msgf("%s must be a positive integer", name)
+	}
+	return n
+}
+
+func videoLifecycleBackstopDays() int {
+	raw := strings.TrimSpace(os.Getenv("VIDEO_LIFECYCLE_BACKSTOP_DAYS"))
+	if raw == "" {
+		return 0
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		logger.Log.Fatal().Str("value", raw).Msg("VIDEO_LIFECYCLE_BACKSTOP_DAYS must be a non-negative integer")
+	}
+	return n
 }
 
 // If ALLOWED_ORIGINS is not set, it falls back to wildcard (dev-friendly).
@@ -1348,4 +1542,14 @@ func bootstrapInitialAdmin(ctx context.Context, adminRepo repository.Administrat
 
 	logger.Log.Info().Str("email", email).Msg("initial administrator created")
 	return nil
+}
+
+// wsLimiterKey は WebSocket の接続数を数える単位。管理者は ID が 0 なので、
+// administrators 表の ID を負の数にして利用者の番号と分ける（全管理者が同じ枠を
+// 取り合わないように）。
+func wsLimiterKey(claims *auth.Claims) int64 {
+	if claims.IsAdministrator() {
+		return -claims.AdministratorID
+	}
+	return claims.ID
 }

@@ -184,3 +184,55 @@ func TestCreateReport_NotifiesOnlyAfterSaving(t *testing.T) {
 		t.Fatal("must not notify about a report that was not saved")
 	}
 }
+
+// 管理者の ID は利用者の ID と番号が重なる。管理者 7 が利用者 7 を通報しても、
+// 自分自身の通報として断ってはいけない。種類も保存されていないと、一覧で
+// 利用者 7 の通報に見えてしまう。
+func TestCreateReport_AdministratorReport(t *testing.T) {
+	repo := &fakeReportRepo{}
+	got, err := newUsecase(repo, true).Execute(context.Background(), CreateReportInput{
+		ReporterID:   7,
+		ReporterKind: model.ReporterAdministrator,
+		TargetType:   model.TargetUser,
+		TargetID:     "7",
+		Reason:       "HARASSMENT",
+	})
+	if err != nil {
+		t.Fatalf("an administrator must be able to report user 7: %v", err)
+	}
+	if got.ReporterKind != model.ReporterAdministrator || repo.saved.ReporterKind != model.ReporterAdministrator {
+		t.Fatalf("saved kind = %q, want administrator", repo.saved.ReporterKind)
+	}
+}
+
+// 通報の停止は利用者の通報を止めるもの。管理者の通報は受け付ける。
+func TestCreateReport_AdministratorReportWhileDisabled(t *testing.T) {
+	input := CreateReportInput{ReporterID: 1, TargetType: model.TargetPost, TargetID: "42", Reason: "SPAM"}
+
+	if _, err := newUsecase(&fakeReportRepo{}, false).Execute(context.Background(), input); err == nil {
+		t.Fatal("a user's report must be refused while reports are disabled")
+	}
+	input.ReporterKind = model.ReporterAdministrator
+	repo := &fakeReportRepo{}
+	if _, err := newUsecase(repo, false).Execute(context.Background(), input); err != nil {
+		t.Fatalf("an administrator's report must be accepted while reports are disabled: %v", err)
+	}
+	if repo.saved == nil {
+		t.Fatal("the administrator's report was not saved")
+	}
+}
+
+func TestCreateReport_DefaultsToUserAndRejectsUnknownKinds(t *testing.T) {
+	repo := &fakeReportRepo{}
+	got, err := newUsecase(repo, true).Execute(context.Background(), CreateReportInput{
+		ReporterID: 1, TargetType: model.TargetPost, TargetID: "42", Reason: "SPAM",
+	})
+	if err != nil || got.ReporterKind != model.ReporterUser {
+		t.Fatalf("kind = %v, err %v; want user", got, err)
+	}
+	if _, err := newUsecase(&fakeReportRepo{}, true).Execute(context.Background(), CreateReportInput{
+		ReporterID: 1, ReporterKind: "robot", TargetType: model.TargetPost, TargetID: "42", Reason: "SPAM",
+	}); err == nil {
+		t.Fatal("an unknown reporter kind must be refused")
+	}
+}

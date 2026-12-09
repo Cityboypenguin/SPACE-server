@@ -21,4 +21,7 @@ type ReportedMediaRepository interface {
 	HasReportedMedia(ctx context.Context, targetType model.ReportTargetType, targetID, storageKey string) (bool, error)
 	// RepointReportedMedia はその対象の通報の写しのうち oldKey を指すものを newKey へ付け替える。
 	RepointReportedMedia(ctx context.Context, targetType model.ReportTargetType, targetID, oldKey, newKey string) error
+	// HasReports はその対象への通報が1件でもあるかを返す。写しを持たない投稿・利用者・
+	// コミュニティの通報で、外した画像を残すかを決めるのに使う。
+	HasReports(ctx context.Context, targetType model.ReportTargetType, targetID string) (bool, error)
 }

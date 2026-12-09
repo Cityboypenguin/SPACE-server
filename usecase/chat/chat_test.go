@@ -120,7 +120,7 @@ type fakeSendMessage struct {
 	savedStampID  *string
 }
 
-func (f *fakeSendMessage) Execute(_ context.Context, roomID, userID int64, content string, _ []model.MediaInput, replyToID *int64, stampID *string, mentions []*model.Mention) (*model.Message, error) {
+func (f *fakeSendMessage) Execute(_ context.Context, roomID, userID int64, content string, _ []model.MediaInput, _ *model.VideoInput, replyToID *int64, stampID *string, mentions []*model.Mention) (*model.Message, error) {
 	f.calls++
 	f.savedMentions = mentions
 	f.savedStampID = stampID
@@ -138,10 +138,14 @@ func (f *fakeUpdateMessage) Execute(_ context.Context, messageID int64, param mo
 	return &model.Message{ID: messageID, Content: content, Mentions: mentions}, nil
 }
 
-type fakeDeleteMessage struct{ called bool }
+type fakeDeleteMessage struct {
+	called  bool
+	actorID int64
+}
 
-func (f *fakeDeleteMessage) Execute(_ context.Context, _, _ int64) (bool, error) {
+func (f *fakeDeleteMessage) Execute(_ context.Context, _, actorID int64) (bool, error) {
 	f.called = true
+	f.actorID = actorID
 	return true, nil
 }
 
@@ -289,6 +293,12 @@ func ctxAsUser(id int64) context.Context {
 
 func ctxAsAdmin(id int64) context.Context {
 	return auth.WithClaims(context.Background(), &auth.Claims{ID: id, Role: "admin"})
+}
+
+// ctxAsAdministrator は administrators 表の管理者。id は administrators 表の番号で、
+// users 表の番号と重なりうる。
+func ctxAsAdministrator(id int64) context.Context {
+	return auth.WithClaims(context.Background(), &auth.Claims{ID: id, Role: auth.RoleAdministrator})
 }
 
 // harness は4つのサービス（権限判定・送信/編集/削除・一覧・既読）を、判定を1つだけ
@@ -765,6 +775,46 @@ func TestDeleteMessage_AdminCannotDeleteInDMTheyAreNotPartOf(t *testing.T) {
 	}
 	if h.deleteMessage.called {
 		t.Error("the message must not be deleted by an admin outside the DM")
+	}
+}
+
+// administrators 表の管理者 10 は、users 表の利用者 10 とは別人。番号が同じでも、
+// 利用者 10 が参加している DM を読めず、書き換えも削除も送信もできない。
+// 以前は管理者の番号を利用者の ID として参加者かどうかを調べていたので、すべて通っていた。
+func TestDM_AdministratorWithAParticipantsNumberIsNotAParticipant(t *testing.T) {
+	h := newHarness()
+	h.getMessage.msg = &model.Message{ID: 5, RoomID: dmRoomID, UserID: 11}
+	ctx := ctxAsAdministrator(10)
+
+	if _, err := h.access.EnsureReadAccess(ctx, dmRoomID); err == nil {
+		t.Error("administrator 10 must not read user 10's DM")
+	}
+	if _, err := h.commands.SendMessage(ctx, SendMessageInput{RoomID: dmRoomID, Content: "x"}); err == nil {
+		t.Error("administrator 10 must not send a message in user 10's DM")
+	}
+	if h.sendMessage.calls != 0 {
+		t.Error("no message may be saved, least of all in user 10's name")
+	}
+	if _, err := h.commands.UpdateMessage(ctx, UpdateMessageInput{RoomID: dmRoomID, MessageID: 5, Content: "x"}); err == nil {
+		t.Error("administrator 10 must not edit messages in user 10's DM")
+	}
+	if _, err := h.commands.DeleteMessage(ctx, DeleteMessageInput{RoomID: dmRoomID, MessageID: 5}); err == nil {
+		t.Error("administrator 10 must not delete messages in user 10's DM")
+	}
+	if h.updateMessage.called || h.deleteMessage.called {
+		t.Error("the DM must be left as it was")
+	}
+
+	// コミュニティの見回りは今までどおりできる。
+	h.getMessage.msg = &model.Message{ID: 6, RoomID: communityRoomID, UserID: 11}
+	if _, err := h.access.EnsureReadAccess(ctx, communityRoomID); err != nil {
+		t.Errorf("administrators must keep reading community rooms, got: %v", err)
+	}
+	if _, err := h.commands.DeleteMessage(ctx, DeleteMessageInput{RoomID: communityRoomID, MessageID: 6}); err != nil {
+		t.Errorf("administrators must keep moderating community rooms, got: %v", err)
+	}
+	if h.deleteMessage.actorID != 10 {
+		t.Errorf("deleted_by = %d, want the administrator's own number 10", h.deleteMessage.actorID)
 	}
 }
 
