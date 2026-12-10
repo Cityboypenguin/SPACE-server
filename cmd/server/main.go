@@ -45,6 +45,7 @@ import (
 	authmiddleware "github.com/Cityboypenguin/SPACE-server/internal/middleware"
 	"github.com/Cityboypenguin/SPACE-server/internal/pubsub"
 	"github.com/Cityboypenguin/SPACE-server/internal/sse"
+	"github.com/Cityboypenguin/SPACE-server/internal/transport/publichttp"
 	"github.com/Cityboypenguin/SPACE-server/internal/transport/ssehttp"
 	"github.com/Cityboypenguin/SPACE-server/internal/upload"
 	"github.com/Cityboypenguin/SPACE-server/model"
@@ -72,6 +73,7 @@ import (
 	pollusecase "github.com/Cityboypenguin/SPACE-server/usecase/poll"
 	postusecase "github.com/Cityboypenguin/SPACE-server/usecase/post"
 	profileusecase "github.com/Cityboypenguin/SPACE-server/usecase/profile"
+	publicstatsusecase "github.com/Cityboypenguin/SPACE-server/usecase/publicstats"
 	reportusecase "github.com/Cityboypenguin/SPACE-server/usecase/report"
 	reportedmediausecase "github.com/Cityboypenguin/SPACE-server/usecase/reportedmedia"
 	roomusecase "github.com/Cityboypenguin/SPACE-server/usecase/room"
@@ -962,6 +964,10 @@ func main() {
 
 	// CORSはJWTより先に登録しないと、401レスポンスにCORSヘッダーが付かずブラウザがブロックする
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+		// 公開の数字はどのサイトからでも読ませるので、ハンドラーが自分で
+		// 「* ・資格情報なし」を付ける。ここで ALLOWED_ORIGINS に従わせると、
+		// 公開サイトのためにそのサイトを API 全体で信頼することになる。
+		Skipper:      func(c echo.Context) bool { return c.Path() == publichttp.StatsPath },
 		AllowOrigins: allowedOrigins,
 		AllowHeaders: []string{
 			echo.HeaderOrigin,
@@ -1164,6 +1170,17 @@ func main() {
 	}
 
 	// SSE
+	// 公開サイト（Senshu-Universe の紹介ページ）に出す数字。ログイン不要。
+	// mysql のリポジトリを直に渡す（管理画面用のキャッシュ越しだと、集計した
+	// 時刻より古い数字を返しうるため。キャッシュは publicstats が自分で持つ）。
+	publicStatsUseCase := publicstatsusecase.New(mysql.NewMySQLAnalyticsRepository(database), publicstatsusecase.DefaultTTL)
+	e.GET(publichttp.StatsPath, publichttp.NewStatsHandler(publicStatsUseCase),
+		authmiddleware.PublicIPRateLimit(infraredis.NewRateLimiterStore(
+			redisClient,
+			pubsubChannelPrefix,
+			authmiddleware.PublicIPRateLimitRate,
+			authmiddleware.PublicIPRateLimitBurst,
+		), publichttp.StatsPath))
 	e.GET("/events", ssehttp.NewHandler(sseBroker, sseTicketRepository, watchSession))
 
 	termsBroadcastScheduler.SchedulePending(context.Background())
