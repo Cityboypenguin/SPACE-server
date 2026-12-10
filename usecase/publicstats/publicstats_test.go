@@ -33,7 +33,7 @@ func (f *fakeRepo) GetAnalyticsSummary(ctx context.Context, fields repository.Fi
 		return nil, errors.New("db down")
 	}
 	return &model.AnalyticsSummary{
-		TotalUsers: 546 + int(n), MAU: 63, TotalPosts: 2895, TotalLikes: 10636, TotalCommunities: 47,
+		TotalUsers: 546 + int(n), CurrentActiveUsers: 63, MAU: 142, TotalPosts: 2895, TotalLikes: 10636, TotalCommunities: 47,
 		// 公開しない項目は持っていても出ないこと
 		FrozenUsersCount: 9, TotalReports: 9,
 	}, nil
@@ -62,13 +62,13 @@ func TestExecute_AsksOnlyForPublicFields(t *testing.T) {
 	if s != want {
 		t.Fatalf("got %+v, want %+v", s, want)
 	}
-	for _, name := range []string{"totalUsers", "mau", "totalPosts", "totalLikes", "totalCommunities"} {
+	for _, name := range []string{"totalUsers", "currentActiveUsers", "totalPosts", "totalLikes", "totalCommunities"} {
 		if !repo.gotFields.Wants(name) {
 			t.Errorf("%s が要求されていない", name)
 		}
 	}
 	// 公開しない集計は走らせない（費用の面でも）
-	for _, name := range []string{"frozenUsersCount", "totalReports", "totalMessages", "dau"} {
+	for _, name := range []string{"frozenUsersCount", "totalReports", "totalMessages", "dau", "mau"} {
 		if repo.gotFields.Wants(name) {
 			t.Errorf("%s まで要求している", name)
 		}

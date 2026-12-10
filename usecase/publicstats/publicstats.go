@@ -29,7 +29,7 @@ import (
 // Stats は公開する数字。
 type Stats struct {
 	Users       int // 登録者数（今いる人。退会手続き中・削除済みは数えない）
-	ActiveUsers int // 直近1か月に使った人（管理画面の MAU と同じ）
+	ActiveUsers int // 直近3日以内に使った人（管理画面の currentActiveUsers と同じ）
 	Posts       int // 投稿数（返信は含めない。削除済みは数えない）
 	Likes       int // いいねの数
 	Communities int // コミュニティの数
@@ -38,7 +38,7 @@ type Stats struct {
 
 // fields は集計に要るフィールドの名前。管理画面のサマリーと同じ SQL を使うので、
 // 数え方は infra/mysql/analytics_repository.go の対応表に従う。
-var fields = repository.NewFieldSet([]string{"totalUsers", "mau", "totalPosts", "totalLikes", "totalCommunities"})
+var fields = repository.NewFieldSet([]string{"totalUsers", "currentActiveUsers", "totalPosts", "totalLikes", "totalCommunities"})
 
 // DefaultTTL は結果を覚えておく時間。公開サイトの数字が10分遅れても困らない。
 const DefaultTTL = 10 * time.Minute
@@ -128,7 +128,7 @@ func (uc *Interactor) query(ctx context.Context) (Stats, error) {
 	}
 	return Stats{
 		Users:       sum.TotalUsers,
-		ActiveUsers: sum.MAU,
+		ActiveUsers: sum.CurrentActiveUsers,
 		Posts:       sum.TotalPosts,
 		Likes:       sum.TotalLikes,
 		Communities: sum.TotalCommunities,
